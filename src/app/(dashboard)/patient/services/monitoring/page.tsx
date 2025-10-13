@@ -1,0 +1,299 @@
+import React from 'react';
+import { 
+  HeartIcon,
+  ChartBarIcon,
+  DevicePhoneMobileIcon,
+  ClockIcon,
+  ShieldCheckIcon,
+  BellAlertIcon,
+  UserGroupIcon,
+  DocumentChartBarIcon
+} from '@heroicons/react/24/outline';
+
+const HealthMonitoringPage = () => {
+  const monitoringServices = [
+    {
+      title: "Vital Signs Monitoring",
+      description: "Continuous tracking of blood pressure, heart rate, and temperature",
+      icon: HeartIcon,
+      features: ["24/7 Real-time monitoring", "Automated alerts", "Trend analysis", "Emergency notifications"]
+    },
+    {
+      title: "Chronic Disease Management",
+      description: "Specialized monitoring for diabetes, hypertension, and heart conditions",
+      icon: ChartBarIcon,
+      features: ["Medication reminders", "Symptom tracking", "Progress reports", "Doctor consultations"]
+    },
+    {
+      title: "Remote Patient Monitoring",
+      description: "Advanced wearable devices and home monitoring equipment",
+      icon: DevicePhoneMobileIcon,
+      features: ["Wearable devices", "Mobile app integration", "Cloud data storage", "Family notifications"]
+    },
+    {
+      title: "Health Analytics",
+      description: "Comprehensive health data analysis and personalized insights",
+      icon: DocumentChartBarIcon,
+      features: ["Health trends", "Risk assessments", "Personalized recommendations", "Predictive analytics"]
+    }
+  ];
+
+  const monitoringPlans = [
+    {
+      name: "Basic Monitoring",
+      price: "PKR 2,500",
+      duration: "per month",
+      features: [
+        "Daily vital signs check",
+        "Weekly health reports",
+        "Basic medication reminders",
+        "Emergency contact alerts",
+        "Mobile app access"
+      ],
+      popular: false
+    },
+    {
+      name: "Comprehensive Care",
+      price: "PKR 4,500",
+      duration: "per month", 
+      features: [
+        "24/7 continuous monitoring",
+        "Real-time health alerts",
+        "Advanced analytics",
+        "Monthly doctor consultations",
+        "Family dashboard access",
+        "Wearable device included"
+      ],
+      popular: true
+    },
+    {
+      name: "Premium Health",
+      price: "PKR 7,000",
+      duration: "per month",
+      features: [
+        "All Comprehensive features",
+        "Dedicated health coordinator",
+        "Weekly video consultations",
+        "Advanced predictive analytics",
+        "Priority emergency response",
+        "Multiple device support"
+      ],
+      popular: false
+    }
+  ];
+
+  const conditions = [
+    "Diabetes Management",
+    "Hypertension Monitoring",
+    "Heart Disease Care",
+    "Post-Surgery Recovery",
+    "Elderly Care Monitoring",
+    "Chronic Pain Management",
+    "Mental Health Tracking",
+    "Weight Management"
+  ];
+
+  return (
+    <div className="min-h-screen bg-white">
+      {/* Hero Section */}
+      <section className="bg-gradient-to-br from-teal-50 to-cyan-100 py-20">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+            <div>
+              <div className="flex items-center space-x-3 mb-6">
+                <div className="w-16 h-16 bg-teal-500 rounded-2xl flex items-center justify-center">
+                  <ChartBarIcon className="w-8 h-8 text-white" />
+                </div>
+                <div>
+                  <h1 className="text-4xl lg:text-5xl font-bold text-gray-900">
+                    Health Monitoring
+                  </h1>
+                  <p className="text-xl text-teal-600 font-medium">
+                    Stay Healthy with Continuous Care
+                  </p>
+                </div>
+              </div>
+              <p className="text-lg text-gray-600 mb-8 leading-relaxed">
+                Advanced health monitoring solutions that track your vital signs, manage chronic conditions, 
+                and provide real-time health insights. Stay connected with your healthcare team 24/7 through 
+                our comprehensive monitoring platform.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-4">
+                <button className="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                  <ChartBarIcon className="w-5 h-5 mr-2" />
+                  Start Monitoring
+                </button>
+                <button className="bg-white border-2 border-teal-600 text-teal-600 hover:bg-teal-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                  <DevicePhoneMobileIcon className="w-5 h-5 mr-2" />
+                  View Demo
+                </button>
+              </div>
+            </div>
+            <div className="relative">
+              <div className="bg-white rounded-3xl p-8 shadow-2xl">
+                <div className="text-center mb-6">
+                  <h3 className="text-2xl font-bold text-gray-900 mb-2">Monitoring Features</h3>
+                  <p className="text-gray-600">Real-time health tracking capabilities</p>
+                </div>
+                <div className="grid grid-cols-2 gap-6">
+                  <div className="text-center">
+                    <div className="w-12 h-12 bg-teal-100 rounded-xl flex items-center justify-center mx-auto mb-3">
+                      <HeartIcon className="w-6 h-6 text-teal-600" />
+                    </div>
+                    <p className="font-semibold text-gray-900">Vital Signs</p>
+                    <p className="text-2xl font-bold text-teal-600">24/7</p>
+                  </div>
+                  <div className="text-center">
+                    <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-3">
+                      <BellAlertIcon className="w-6 h-6 text-blue-600" />
+                    </div>
+                    <p className="font-semibold text-gray-900">Alerts</p>
+                    <p className="text-2xl font-bold text-blue-600">Instant</p>
+                  </div>
+                  <div className="text-center col-span-2">
+                    <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mx-auto mb-3">
+                      <UserGroupIcon className="w-6 h-6 text-green-600" />
+                    </div>
+                    <p className="font-semibold text-gray-900">Care Team</p>
+                    <p className="text-xl font-bold text-green-600">Always Connected</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Monitoring Services */}
+      <section className="py-20 bg-gray-50">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">
+              Comprehensive Health Monitoring Services
+            </h2>
+            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+              Advanced monitoring solutions designed to keep you healthy and provide peace of mind for you and your family.
+            </p>
+          </div>
+          
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            {monitoringServices.map((service, index) => (
+              <div key={index} className="bg-white rounded-2xl p-8 shadow-lg hover:shadow-xl transition-shadow">
+                <div className="flex items-center space-x-4 mb-6">
+                  <div className="w-14 h-14 bg-teal-100 rounded-xl flex items-center justify-center">
+                    <service.icon className="w-7 h-7 text-teal-600" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-gray-900">{service.title}</h3>
+                  </div>
+                </div>
+                <p className="text-gray-600 mb-6">{service.description}</p>
+                <div className="space-y-3">
+                  {service.features.map((feature, fIndex) => (
+                    <div key={fIndex} className="flex items-center space-x-2">
+                      <ShieldCheckIcon className="w-5 h-5 text-green-500 flex-shrink-0" />
+                      <span className="text-gray-700">{feature}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Monitoring Plans */}
+      <section className="py-20 bg-white">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">
+              Choose Your Monitoring Plan
+            </h2>
+            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+              Flexible monitoring plans designed to meet your specific health needs and budget.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {monitoringPlans.map((plan, index) => (
+              <div key={index} className={`rounded-2xl p-8 shadow-lg hover:shadow-xl transition-shadow relative ${plan.popular ? 'bg-gradient-to-br from-teal-50 to-cyan-100 border-2 border-teal-500' : 'bg-white'}`}>
+                {plan.popular && (
+                  <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
+                    <span className="bg-teal-500 text-white px-4 py-2 rounded-full text-sm font-medium">
+                      Most Popular
+                    </span>
+                  </div>
+                )}
+                <div className="text-center mb-8">
+                  <h3 className="text-2xl font-bold text-gray-900 mb-2">{plan.name}</h3>
+                  <div className="flex items-baseline justify-center">
+                    <span className="text-4xl font-bold text-teal-600">{plan.price}</span>
+                    <span className="text-gray-600 ml-2">/{plan.duration}</span>
+                  </div>
+                </div>
+                <div className="space-y-4 mb-8">
+                  {plan.features.map((feature, fIndex) => (
+                    <div key={fIndex} className="flex items-center space-x-3">
+                      <ShieldCheckIcon className="w-5 h-5 text-green-500 flex-shrink-0" />
+                      <span className="text-gray-700">{feature}</span>
+                    </div>
+                  ))}
+                </div>
+                <button className={`w-full py-4 px-6 rounded-xl font-semibold transition-colors ${plan.popular ? 'bg-teal-600 hover:bg-teal-700 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'}`}>
+                  Choose {plan.name}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Conditions We Monitor */}
+      <section className="py-20 bg-gray-50">
+        <div className="max-w-7xl mx-auto px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-4xl font-bold text-gray-900 mb-4">
+              Conditions We Monitor
+            </h2>
+            <p className="text-xl text-gray-600 max-w-3xl mx-auto">
+              Specialized monitoring programs for various health conditions and chronic diseases.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {conditions.map((condition, index) => (
+              <div key={index} className="bg-white rounded-xl p-6 shadow-lg hover:shadow-xl transition-shadow text-center">
+                <div className="w-12 h-12 bg-teal-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+                  <HeartIcon className="w-6 h-6 text-teal-600" />
+                </div>
+                <span className="font-medium text-gray-900">{condition}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="py-20 bg-gradient-to-r from-teal-600 to-cyan-600">
+        <div className="max-w-4xl mx-auto px-6 text-center">
+          <h2 className="text-4xl font-bold text-white mb-6">
+            Start Your Health Monitoring Journey
+          </h2>
+          <p className="text-xl text-teal-100 mb-8">
+            Take control of your health with our advanced monitoring solutions. Get started today and experience peace of mind.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <button className="bg-white text-teal-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors">
+              Start Free Trial
+            </button>
+            <button className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-teal-600 transition-colors">
+              Call: 0335 6372826
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+export default HealthMonitoringPage;
