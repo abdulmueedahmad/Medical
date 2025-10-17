@@ -53,7 +53,7 @@ const BookingProcess = () => {
     },
     {
       question: "Do you provide services outside Multan?",
-      answer: "Currently, our home visit services are available within Multan city limits. However, video consultations are available nationwide."
+      answer: "Currently, our clinic visit services are available within Multan city limits. However, video consultations are available nationwide."
     }
   ];
 
@@ -136,15 +136,16 @@ const BookingProcess = () => {
             <div className="w-12 h-12 bg-white bg-opacity-20 rounded-xl flex items-center justify-center">
               <PhoneIcon className="w-6 h-6 text-white" />
             </div>
-            <h3 className="text-2xl font-bold">Emergency Services</h3>
+            <h3 className="text-2xl font-bold">Our Services</h3>
           </div>
           <p className="text-red-100 mb-6 max-w-2xl mx-auto">
-            For medical emergencies that require immediate attention, call our emergency hotline. 
-            Our medical team is available 24/7 to provide urgent care.
+           For medical services that require professional attention, visit our clinic or contact us for an appointment.
+           Our qualified doctor is available during clinic hours to provide expert consultation, diagnosis, and treatment for all ENT-related conditions
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <button className="bg-white text-red-600 font-semibold py-3 px-8 rounded-xl hover:bg-red-50 transition-colors">
               Call Emergency: 0335 6372826
+              
             </button>
             <button className="bg-transparent border-2 border-white text-white font-semibold py-3 px-8 rounded-xl hover:bg-white hover:text-red-600 transition-colors">
               WhatsApp Emergency

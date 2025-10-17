@@ -1,7 +1,6 @@
 "use client";
 import {
   CalendarDaysIcon,
-  CheckCircleIcon,
   ClockIcon,
   PhoneIcon
 } from '@heroicons/react/24/outline';
@@ -16,16 +15,16 @@ const BookingHero = () => {
     },
     {
       icon: ClockIcon,
-      title: "24/7",
+      title: "Mon to Sat:\n4 PM to 8 PM",
       subtitle: "Availability",
       color: "green"
     },
-    {
-      icon: CheckCircleIcon,
-      title: "100+",
-      subtitle: "Qualified Doctors",
-      color: "purple"
-    }
+    // {
+    //   icon: CheckCircleIcon,
+    //   title: "100+",
+    //   subtitle: "Qualified Doctors",
+    //   color: "purple"
+    // }
   ];
 
   return (
@@ -103,8 +102,8 @@ const BookingHero = () => {
                         <CalendarDaysIcon className="w-5 h-5 text-white" />
                       </div>
                       <div>
-                        <p className="font-semibold text-gray-900">Home Visit</p>
-                        <p className="text-sm text-gray-600">Starting from PKR 2,500</p>
+                        <p className="font-semibold text-gray-900">Clinic Visit</p>
+                        <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
                       </div>
                     </div>
                   </div>
@@ -116,12 +115,12 @@ const BookingHero = () => {
                       </div>
                       <div>
                         <p className="font-semibold text-gray-900">Video Call</p>
-                        <p className="text-sm text-gray-600">Starting from PKR 1,500</p>
+                        <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-4 border-2 border-gray-200 rounded-xl hover:border-blue-400 transition-colors cursor-pointer">
+                  {/* <div className="p-4 border-2 border-gray-200 rounded-xl hover:border-blue-400 transition-colors cursor-pointer">
                     <div className="flex items-center space-x-3">
                       <div className="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center">
                         <CheckCircleIcon className="w-5 h-5 text-white" />
@@ -131,7 +130,7 @@ const BookingHero = () => {
                         <p className="text-sm text-gray-600">Available 24/7</p>
                       </div>
                     </div>
-                  </div>
+                  </div> */}
                 </div>
 
                 <button className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors">

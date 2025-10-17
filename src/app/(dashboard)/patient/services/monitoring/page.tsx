@@ -1,48 +1,63 @@
-import React from 'react';
-import { 
-  HeartIcon,
+'use client';
+import {
+  BellAlertIcon,
   ChartBarIcon,
   DevicePhoneMobileIcon,
-  ClockIcon,
+  DocumentChartBarIcon,
+  HeartIcon,
   ShieldCheckIcon,
-  BellAlertIcon,
-  UserGroupIcon,
-  DocumentChartBarIcon
+  UserGroupIcon
 } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 
 const HealthMonitoringPage = () => {
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number for contact
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handlePlanSelection = (planName: string) => {
+    setSelectedPlan(planName);
+    // You can add additional logic here, like showing a confirmation modal
+    // or redirecting to a checkout page
+    alert(`You selected the ${planName} plan! Contact us via WhatsApp to proceed.`);
+    handleContactUs();
+  };
   const monitoringServices = [
-    {
-      title: "Vital Signs Monitoring",
-      description: "Continuous tracking of blood pressure, heart rate, and temperature",
-      icon: HeartIcon,
-      features: ["24/7 Real-time monitoring", "Automated alerts", "Trend analysis", "Emergency notifications"]
-    },
-    {
-      title: "Chronic Disease Management",
-      description: "Specialized monitoring for diabetes, hypertension, and heart conditions",
-      icon: ChartBarIcon,
-      features: ["Medication reminders", "Symptom tracking", "Progress reports", "Doctor consultations"]
-    },
-    {
-      title: "Remote Patient Monitoring",
-      description: "Advanced wearable devices and home monitoring equipment",
-      icon: DevicePhoneMobileIcon,
-      features: ["Wearable devices", "Mobile app integration", "Cloud data storage", "Family notifications"]
-    },
-    {
-      title: "Health Analytics",
-      description: "Comprehensive health data analysis and personalized insights",
-      icon: DocumentChartBarIcon,
-      features: ["Health trends", "Risk assessments", "Personalized recommendations", "Predictive analytics"]
-    }
-  ];
+  {
+    title: "Hearing and Ear Health Monitoring",
+    description: "Regular assessment of hearing levels and ear health conditions",
+    icon: HeartIcon,
+    features: ["Audiometry tracking", "Ear infection follow-up", "Tinnitus monitoring", "Hearing aid performance checks"]
+  },
+  {
+    title: "Chronic ENT Condition Management",
+    description: "Ongoing care for sinusitis, allergies, throat infections, and voice disorders",
+    icon: ChartBarIcon,
+    features: ["Medication reminders", "Symptom tracking", "Progress evaluation", "Doctor consultations"]
+  },
+  {
+    title: "Remote ENT Consultations",
+    description: "Virtual consultations and follow-ups through secure online platforms",
+    icon: DevicePhoneMobileIcon,
+    features: ["Video consultations", "Prescription updates", "Report sharing", "Follow-up scheduling"]
+  },
+  {
+    title: "ENT Health Analytics",
+    description: "Detailed analysis of ENT-related health data and treatment outcomes",
+    icon: DocumentChartBarIcon,
+    features: ["Hearing trend reports", "Allergy pattern insights", "Voice health tracking", "Personalized treatment recommendations"]
+  }
+];
 
   const monitoringPlans = [
     {
       name: "Basic Monitoring",
-      price: "PKR 2,500",
-      duration: "per month",
+      price: "PKR 2,000",
+      // duration: "per month",
       features: [
         "Daily vital signs check",
         "Weekly health reports",
@@ -54,8 +69,8 @@ const HealthMonitoringPage = () => {
     },
     {
       name: "Comprehensive Care",
-      price: "PKR 4,500",
-      duration: "per month", 
+      price: "PKR 3,000",
+      // duration: "per month", 
       features: [
         "24/7 continuous monitoring",
         "Real-time health alerts",
@@ -68,8 +83,8 @@ const HealthMonitoringPage = () => {
     },
     {
       name: "Premium Health",
-      price: "PKR 7,000",
-      duration: "per month",
+      price: "PKR 4,000",
+      // duration: "per month",
       features: [
         "All Comprehensive features",
         "Dedicated health coordinator",
@@ -82,16 +97,17 @@ const HealthMonitoringPage = () => {
     }
   ];
 
-  const conditions = [
-    "Diabetes Management",
-    "Hypertension Monitoring",
-    "Heart Disease Care",
-    "Post-Surgery Recovery",
-    "Elderly Care Monitoring",
-    "Chronic Pain Management",
-    "Mental Health Tracking",
-    "Weight Management"
-  ];
+ const conditions = [
+  "Chronic Sinusitis Management",
+  "Hearing Loss and Tinnitus Care",
+  "Allergy and Nasal Congestion Treatment",
+  "Tonsillitis and Throat Infection Care",
+  "Voice and Speech Disorder Therapy",
+  "Ear Infection and Discharge Management",
+  "Balance and Vertigo Monitoring",
+  "Post-Surgery ENT Recovery"
+];
+
 
   return (
     <div className="min-h-screen bg-white">
@@ -119,14 +135,14 @@ const HealthMonitoringPage = () => {
                 our comprehensive monitoring platform.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <button className="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                {/* <button className="bg-teal-600 hover:bg-teal-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                   <ChartBarIcon className="w-5 h-5 mr-2" />
                   Start Monitoring
-                </button>
-                <button className="bg-white border-2 border-teal-600 text-teal-600 hover:bg-teal-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                </button> */}
+                {/* <button className="bg-white border-2 border-teal-600 text-teal-600 hover:bg-teal-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                   <DevicePhoneMobileIcon className="w-5 h-5 mr-2" />
                   View Demo
-                </button>
+                </button> */}
               </div>
             </div>
             <div className="relative">
@@ -216,7 +232,13 @@ const HealthMonitoringPage = () => {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             {monitoringPlans.map((plan, index) => (
-              <div key={index} className={`rounded-2xl p-8 shadow-lg hover:shadow-xl transition-shadow relative ${plan.popular ? 'bg-gradient-to-br from-teal-50 to-cyan-100 border-2 border-teal-500' : 'bg-white'}`}>
+              <div key={index} className={`rounded-2xl p-8 shadow-lg hover:shadow-xl transition-all duration-300 relative cursor-pointer ${
+                selectedPlan === plan.name 
+                  ? 'bg-gradient-to-br from-teal-100 to-cyan-200 border-2 border-teal-600 transform scale-105' 
+                  : plan.popular 
+                    ? 'bg-gradient-to-br from-teal-50 to-cyan-100 border-2 border-teal-500' 
+                    : 'bg-white border-2 border-transparent hover:border-teal-200'
+              }`}>
                 {plan.popular && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
                     <span className="bg-teal-500 text-white px-4 py-2 rounded-full text-sm font-medium">
@@ -228,7 +250,7 @@ const HealthMonitoringPage = () => {
                   <h3 className="text-2xl font-bold text-gray-900 mb-2">{plan.name}</h3>
                   <div className="flex items-baseline justify-center">
                     <span className="text-4xl font-bold text-teal-600">{plan.price}</span>
-                    <span className="text-gray-600 ml-2">/{plan.duration}</span>
+                    {/* <span className="text-gray-600 ml-2">/{plan.duration}</span> */}
                   </div>
                 </div>
                 <div className="space-y-4 mb-8">
@@ -239,8 +261,17 @@ const HealthMonitoringPage = () => {
                     </div>
                   ))}
                 </div>
-                <button className={`w-full py-4 px-6 rounded-xl font-semibold transition-colors ${plan.popular ? 'bg-teal-600 hover:bg-teal-700 text-white' : 'bg-gray-100 hover:bg-gray-200 text-gray-900'}`}>
-                  Choose {plan.name}
+                <button 
+                  onClick={() => handlePlanSelection(plan.name)}
+                  className={`w-full py-4 px-6 rounded-xl font-semibold transition-all duration-300 ${
+                    selectedPlan === plan.name
+                      ? 'bg-teal-700 text-white shadow-lg transform scale-105'
+                      : plan.popular 
+                        ? 'bg-teal-600 hover:bg-teal-700 text-white hover:shadow-lg hover:transform hover:scale-105' 
+                        : 'bg-gray-100 hover:bg-teal-600 hover:text-white text-gray-900 hover:shadow-lg hover:transform hover:scale-105'
+                  }`}
+                >
+                  {selectedPlan === plan.name ? '✓ Selected' : `Proceed with ${plan.name}`}
                 </button>
               </div>
             ))}
@@ -283,11 +314,14 @@ const HealthMonitoringPage = () => {
             Take control of your health with our advanced monitoring solutions. Get started today and experience peace of mind.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-white text-teal-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors">
+            {/* <button className="bg-white text-teal-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors">
               Start Free Trial
-            </button>
-            <button className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-teal-600 transition-colors">
-              Call: 0335 6372826
+            </button> */}
+            <button 
+              onClick={handleContactUs}
+              className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-teal-600 transition-colors"
+            >
+              Contact Us
             </button>
           </div>
         </div>

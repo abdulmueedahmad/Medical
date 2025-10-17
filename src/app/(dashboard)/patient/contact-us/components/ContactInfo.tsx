@@ -1,15 +1,13 @@
 "use client";
 
-import React from 'react';
-import { 
-  PhoneIcon,
+import {
+  BuildingOfficeIcon,
+  ClockIcon,
   EnvelopeIcon,
   MapPinIcon,
-  ClockIcon,
-  BuildingOfficeIcon,
-  UserGroupIcon,
-  HeartIcon,
-  ShieldCheckIcon
+  PhoneIcon,
+  ShieldCheckIcon,
+  UserGroupIcon
 } from '@heroicons/react/24/outline';
 
 const ContactInfo = () => {
@@ -49,18 +47,18 @@ const ContactInfo = () => {
   ];
 
   const officeHours = [
-    { day: "Monday - Friday", hours: "8:00 AM - 10:00 PM", type: "regular" },
-    { day: "Saturday", hours: "9:00 AM - 8:00 PM", type: "regular" },
-    { day: "Sunday", hours: "10:00 AM - 6:00 PM", type: "regular" },
+    { day: "Monday - Friday", hours: "4:00 PM - 8:00 PM", type: "regular" },
+    { day: "Saturday", hours: "4:00 PM - 6:00 PM", type: "regular" },
+    { day: "Sunday", hours: "Closed", type: "regular" },
     { day: "Emergency Services", hours: "24/7 Available", type: "emergency" }
   ];
 
   const services = [
-    {
-      icon: HeartIcon,
-      title: "Home Care Services",
-      description: "Professional medical care in the comfort of your home"
-    },
+    // {
+    //   icon: HeartIcon,
+    //   title: "Home Care Services",
+    //   description: "Professional medical care in the comfort of your home"
+    // },
     {
       icon: UserGroupIcon,
       title: "Medical Consultations",

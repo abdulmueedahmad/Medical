@@ -1,6 +1,13 @@
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 
 const WhyChooseUs = () => {
+  const router = useRouter();
+
+  const handleAboutUsClick = () => {
+    router.push('/patient/about');
+  };
+
   return (
     <section className="py-16 bg-white">
       <div className="max-w-7xl mx-auto px-6">
@@ -48,7 +55,10 @@ const WhyChooseUs = () => {
             
             {/* About Us Button */}
             <div className="pt-4">
-              <button className="bg-transparent border-2 border-gray-300 text-gray-700 font-semibold py-3 px-8 rounded hover:bg-gray-50 transition duration-300">
+              <button 
+                onClick={handleAboutUsClick}
+                className="bg-transparent border-2 border-gray-300 text-gray-700 font-semibold py-3 px-8 rounded hover:bg-gray-50 transition duration-300"
+              >
                 About Us
               </button>
             </div>

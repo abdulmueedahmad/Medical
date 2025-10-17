@@ -1,7 +1,13 @@
-import React from 'react';
+'use client';
 import Image from 'next/image';
 
 const AboutHero = () => {
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
   return (
     <section className="relative min-h-[700px] bg-gradient-to-br from-blue-50 via-white to-green-50 overflow-hidden">
       {/* Background Pattern */}
@@ -18,25 +24,27 @@ const AboutHero = () => {
           <div className="space-y-8">
             <div className="space-y-4">
               <span className="inline-block px-4 py-2 bg-blue-100 text-blue-700 rounded-full text-sm font-semibold">
-                About Health at Home
+                About Health at Clinic
               </span>
               <h1 className="text-4xl lg:text-6xl font-bold text-gray-900 leading-tight">
                 Bringing Quality 
                 <span className="text-blue-600"> Healthcare</span> to Your 
-                <span className="text-green-600"> Doorstep</span>
+                <span className="text-green-600"> City</span>
               </h1>
             </div>
             
             <p className="text-xl text-gray-600 leading-relaxed max-w-2xl">
-              For over a decade, we've been dedicated to revolutionizing healthcare delivery in Multan. 
-              Our mission is simple: provide exceptional medical care in the comfort and safety of your own home.
+              For over a decade, we’ve been committed to transforming healthcare in Multan. Our mission is simple: to provide exceptional medical care in a trusted and comfortable clinical setting, ensuring every patient receives personalized attention and quality treatment.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">
               <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg">
                 Our Services
               </button>
-              <button className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors">
+              <button 
+                onClick={handleContactUs}
+                className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors"
+              >
                 Contact Us
               </button>
             </div>
@@ -44,17 +52,17 @@ const AboutHero = () => {
             {/* Quick Stats */}
             <div className="grid grid-cols-3 gap-6 pt-8 border-t border-gray-200">
               <div className="text-center">
-                <div className="text-3xl font-bold text-blue-600">10+</div>
+                <div className="text-3xl font-bold text-blue-600">15+</div>
                 <div className="text-sm text-gray-600">Years Experience</div>
               </div>
               <div className="text-center">
                 <div className="text-3xl font-bold text-green-600">5000+</div>
                 <div className="text-sm text-gray-600">Patients Served</div>
               </div>
-              <div className="text-center">
+              {/* <div className="text-center">
                 <div className="text-3xl font-bold text-purple-600">24/7</div>
                 <div className="text-sm text-gray-600">Available Care</div>
-              </div>
+              </div> */}
             </div>
           </div>
           

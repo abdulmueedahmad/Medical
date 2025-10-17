@@ -1,12 +1,12 @@
 "use client";
 
 import {
-    ArrowTopRightOnSquareIcon,
-    BuildingOfficeIcon,
-    ClockIcon,
-    MapPinIcon,
-    PhoneIcon,
-    TruckIcon
+  ArrowTopRightOnSquareIcon,
+  BuildingOfficeIcon,
+  ClockIcon,
+  MapPinIcon,
+  PhoneIcon,
+  TruckIcon
 } from '@heroicons/react/24/outline';
 
 const LocationMap = () => {
@@ -73,7 +73,7 @@ const LocationMap = () => {
             </div>
             
             {/* Map overlay with address */}
-            <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-sm rounded-xl p-4 border border-white/20">
+            {/* <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-sm rounded-xl p-4 border border-white/20">
               <div className="flex items-start space-x-3">
                 <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center flex-shrink-0">
                   <MapPinIcon className="w-4 h-4 text-white" />
@@ -85,7 +85,7 @@ const LocationMap = () => {
                   </p>
                 </div>
               </div>
-            </div>
+            </div> */}
           </div>
 
           {/* Location Details */}

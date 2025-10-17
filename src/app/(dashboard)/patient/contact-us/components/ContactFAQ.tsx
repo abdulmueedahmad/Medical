@@ -1,13 +1,13 @@
 "use client";
 
 import {
-    ChevronDownIcon,
-    ChevronUpIcon,
-    ClockIcon,
-    CurrencyDollarIcon,
-    PhoneIcon,
-    QuestionMarkCircleIcon,
-    ShieldCheckIcon
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClockIcon,
+  CurrencyDollarIcon,
+  PhoneIcon,
+  QuestionMarkCircleIcon,
+  ShieldCheckIcon
 } from '@heroicons/react/24/outline';
 import { useState } from 'react';
 
@@ -60,16 +60,16 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What services do you provide?",
-          answer: "We offer home healthcare services, medical consultations, emergency care, health monitoring, medication management, and specialized treatments. All services are provided by qualified medical professionals."
+          answer: "We offer comprehensive healthcare services, medical consultations, emergency care, health monitoring, medication management, and specialized ENT treatments. All services are provided by qualified medical professionals."
         },
         {
           question: "What are your consultation fees?",
-          answer: "Home visit consultations range from PKR 1,500-2,500 depending on the type of service. Video consultations start from PKR 1,000. Emergency services have separate pricing based on urgency and complexity."
+          answer: "Clinic visit consultations range from PKR 2000-2500 depending on the type of service. Video consultations start from PKR 2,000. Emergency services have separate pricing based on urgency and complexity."
         },
-        {
-          question: "Do you accept insurance?",
-          answer: "We work with major insurance providers in Pakistan. Please contact us with your insurance details to verify coverage and benefits."
-        }
+        // {
+        //   question: "Do you accept insurance?",
+        //   answer: "We work with major insurance providers in Pakistan. Please contact us with your insurance details to verify coverage and benefits."
+        // }
       ]
     },
     {
@@ -79,12 +79,12 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What constitutes a medical emergency?",
-          answer: "Medical emergencies include chest pain, difficulty breathing, severe injuries, stroke symptoms, loss of consciousness, severe allergic reactions, and any life-threatening conditions."
+          answer: "ENT emergencies include sudden hearing loss, severe ear pain, persistent nosebleeds, throat swelling or breathing difficulty, foreign objects in the ear or nose, and severe allergic reactions affecting the airways."
         },
-        {
-          question: "Do you have ambulance services?",
-          answer: "Yes, we have mobile emergency units equipped with advanced life support equipment. Our ambulances are staffed with trained paramedics and can transport patients to hospitals if needed."
-        },
+        // {
+        //   question: "Do you have ambulance services?",
+        //   answer: "Yes, we have mobile emergency units equipped with advanced life support equipment. Our ambulances are staffed with trained paramedics and can transport patients to hospitals if needed."
+        // },
         {
           question: "What should I do while waiting for emergency help?",
           answer: "Stay calm, follow the instructions given by our emergency dispatcher, ensure the patient is in a safe position, and keep the airway clear. Do not move the patient unless absolutely necessary."

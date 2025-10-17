@@ -1,4 +1,3 @@
-import React from 'react';
 
 const MissionVision = () => {
   return (
@@ -36,9 +35,10 @@ const MissionVision = () => {
               </div>
             </div>
             <p className="text-gray-600 leading-relaxed text-lg">
-              To revolutionize healthcare delivery by bringing high-quality, compassionate medical services 
-              directly to our patients' homes, ensuring accessibility, comfort, and personalized care for 
-              every individual in Multan and beyond.
+              To revolutionize healthcare delivery by providing high-quality, 
+              compassionate medical services within a trusted clinical setting — ensuring accessibility, comfort, and personalized 
+              care for every patient in Multan and beyond.
+              Our mission is to make quality healthcare simpler, closer, and more focused on the individual needs of each patient.
             </p>
           </div>
 
@@ -57,9 +57,10 @@ const MissionVision = () => {
               </div>
             </div>
             <p className="text-gray-600 leading-relaxed text-lg">
-              To become the leading home healthcare provider in Pakistan, setting new standards for 
-              patient-centered care, innovation in medical services, and creating a healthier community 
-              where quality healthcare is accessible to all.
+              To become the leading clinic in Pakistan, setting new standards for patient-centered care, 
+              medical excellence, and innovation in healthcare services.Our vision is to build a healthier 
+              community where quality, 
+              compassionate, and accessible medical care is available to everyone.
             </p>
           </div>
 

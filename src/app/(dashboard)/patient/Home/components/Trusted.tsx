@@ -42,7 +42,7 @@ const Trusted = () => {
         {/* Testimonial Quote */}
         <div className="max-w-6xl mx-auto">
           <blockquote className="text-lg lg:text-xl text-gray-700 italic leading-relaxed text-center">
-            &quot;As a doctor, I have seen firsthand the positive impact that Health at Home has on patient recovery. Their dedicated team of nurses provides exceptional care, ensuring that my patients receive the medical attention and support they need in the comfort of their own homes. The professionalism and compassion of Health at Home&apos;s staff have significantly contributed to the speedy recovery and overall well-being of my patients. I highly recommend their services for anyone in need of quality home healthcare.&quot;
+            &quot;As a doctor, I have witnessed the positive impact of personalized clinical care on patient recovery. By providing dedicated attention and compassionate treatment, I ensure that each patient receives the medical support they need in a comfortable and caring environment. My focus on professionalism, empathy, and quality care has consistently contributed to faster recovery and improved overall well-being for my patients.&quot;
           </blockquote>
         </div>
       </div>

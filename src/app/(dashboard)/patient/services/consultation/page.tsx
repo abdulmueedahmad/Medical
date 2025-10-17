@@ -1,16 +1,19 @@
-import React from 'react';
-import { 
-  VideoCameraIcon, 
-  PhoneIcon, 
-  ComputerDesktopIcon,
+'use client';
+import {
+  ChatBubbleLeftRightIcon,
   ClockIcon,
-  ShieldCheckIcon,
   DocumentTextIcon,
-  CalendarIcon,
-  ChatBubbleLeftRightIcon
+  PhoneIcon,
+  ShieldCheckIcon,
+  VideoCameraIcon
 } from '@heroicons/react/24/outline';
 
 const MedicalConsultationPage = () => {
+  const handleBookConsultation = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number for booking consultations
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
   const consultationTypes = [
     {
       title: "HD Video Consultations",
@@ -22,7 +25,7 @@ const MedicalConsultationPage = () => {
       title: "Phone Consultations",
       description: "Traditional voice consultations for routine follow-ups",
       icon: PhoneIcon,
-      features: ["Available 24/7", "No internet required", "Quick and convenient", "Immediate medical advice"]
+      features: ["Available Mon-Sat, 4 PM - 8 PM", "No internet required", "Quick and convenient", "Immediate medical advice"]
     },
     {
       title: "Digital Health Records",
@@ -33,16 +36,14 @@ const MedicalConsultationPage = () => {
   ];
 
   const specialties = [
-    "General Medicine",
-    "Internal Medicine", 
-    "Cardiology",
-    "Dermatology",
-    "Psychiatry",
-    "Pediatrics",
-    "Gynecology",
-    "ENT Specialist",
-    "Orthopedics",
-    "Neurology"
+    "Submandibular Gland Excision",
+    "Bronchoscopy", 
+    "Tympanoplasty Thyroglossal Cyst / Sinus Surgery",
+    "Rhinoplasty",
+    "Tympanoplasty",
+    "Tonsillectomy",
+    "Esophagoscopy",
+    "Septoplasty",
   ];
 
   const processSteps = [
@@ -90,17 +91,20 @@ const MedicalConsultationPage = () => {
               </div>
               <p className="text-lg text-gray-600 mb-8 leading-relaxed">
                 Connect with our qualified healthcare professionals from the comfort of your home. 
-                Get expert medical advice through secure video calls and phone consultations available 24/7.
+                Get expert medical advice through secure video calls and phone consultations available Mon-Sat, 4 PM - 8 PM.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                <button 
+                  onClick={handleBookConsultation}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center"
+                >
                   <VideoCameraIcon className="w-5 h-5 mr-2" />
-                  Start Video Consultation
+                  Book Video Consultation
                 </button>
-                <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                {/* <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                   <PhoneIcon className="w-5 h-5 mr-2" />
-                  Call: 0335 6372826
-                </button>
+                  Contact Us: 0335 6372826
+                </button> */}
               </div>
             </div>
             <div className="relative">
@@ -111,7 +115,7 @@ const MedicalConsultationPage = () => {
                       <DocumentTextIcon className="w-6 h-6 text-blue-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Starting from</p>
-                    <p className="text-2xl font-bold text-blue-600">PKR 1,500</p>
+                    <p className="text-2xl font-bold text-blue-600">PKR 2,000</p>
                   </div>
                   <div className="text-center">
                     <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mx-auto mb-3">
@@ -125,7 +129,7 @@ const MedicalConsultationPage = () => {
                       <ChatBubbleLeftRightIcon className="w-6 h-6 text-purple-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Available</p>
-                    <p className="text-xl font-bold text-purple-600">24/7 Support</p>
+                    <p className="text-xl font-bold text-purple-600">Mon-Sat, 4 PM - 8 PM</p>
                   </div>
                 </div>
               </div>
@@ -230,12 +234,18 @@ const MedicalConsultationPage = () => {
             Book your appointment now and connect with qualified healthcare professionals instantly.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-white text-blue-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors">
+            <button 
+              onClick={handleBookConsultation}
+              className="bg-white text-blue-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors"
+            >
               Book Video Consultation
             </button>
-            <button className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-blue-600 transition-colors">
-              Call Now: 0335 6372826
-            </button>
+            {/* <button 
+              onClick={handleBookConsultation}
+              className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-blue-600 transition-colors"
+            >
+              Call Now: 0335 6372826 */}
+            {/* </button> */}
           </div>
         </div>
       </section>

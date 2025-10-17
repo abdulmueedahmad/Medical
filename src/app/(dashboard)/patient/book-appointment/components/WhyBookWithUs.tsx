@@ -52,7 +52,7 @@ const WhyBookWithUs = () => {
 
   const stats = [
     {
-      number: "500+",
+      number: "1000+",
       label: "Happy Patients",
       icon: UserGroupIcon
     },
@@ -67,7 +67,7 @@ const WhyBookWithUs = () => {
       icon: ClockIcon
     },
     {
-      number: "5+",
+      number: "15+",
       label: "Years Experience",
       icon: ShieldCheckIcon
     }
@@ -76,14 +76,14 @@ const WhyBookWithUs = () => {
   return (
     <section className="py-20 bg-gradient-to-br from-blue-50 to-cyan-50">
       <div className="max-w-7xl mx-auto px-6">
-        
+
         {/* Header */}
         <div className="text-center mb-16">
           <h2 className="text-4xl font-bold text-gray-900 mb-4">
             Why Choose Health at Home?
           </h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            We're committed to providing exceptional healthcare services that prioritize your comfort, 
+            We're committed to providing exceptional healthcare services that prioritize your comfort,
             convenience, and well-being.
           </p>
         </div>
@@ -124,9 +124,9 @@ const WhyBookWithUs = () => {
                 ))}
               </div>
               <blockquote className="text-xl text-gray-700 italic mb-6">
-                "Health at Home has been a blessing for our family. The nurses are professional, 
-                caring, and always available when we need them. I highly recommend their services 
-                to anyone looking for quality healthcare at home."
+                "This clinic has been a blessing for our family. The doctor is professional,
+                compassionate, and always attentive to our needs.
+                I highly recommend their services to anyone seeking quality and reliable medical care."
               </blockquote>
               <div className="flex items-center space-x-4">
                 <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
@@ -153,7 +153,7 @@ const WhyBookWithUs = () => {
             Ready to Experience Quality Healthcare?
           </h3>
           <p className="text-gray-600 mb-8 max-w-2xl mx-auto">
-            Join hundreds of satisfied patients who trust us with their healthcare needs. 
+            Join hundreds of satisfied patients who trust us with their healthcare needs.
             Book your appointment today and experience the difference.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">

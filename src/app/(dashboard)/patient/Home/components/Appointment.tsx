@@ -1,6 +1,13 @@
+'use client';
 import { CalendarIcon } from '@heroicons/react/24/outline';
 
 const Appointment = () => {
+  const handleContactUs = () => {
+    const phoneNumber = "+923072027492"; // WhatsApp phone number
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
   return (
     <div>
       {/* Yellow Banner Section */}
@@ -17,7 +24,10 @@ const Appointment = () => {
               <p className="text-sm text-black">How we can help you today?</p>
             </div>
           </div>
-          <button className="bg-transparent border-2 border-black text-black font-semibold py-2 px-6 rounded hover:bg-black hover:text-yellow-400 transition duration-300">
+          <button 
+            onClick={handleContactUs}
+            className="bg-transparent border-2 border-black text-black font-semibold py-2 px-6 rounded hover:bg-black hover:text-yellow-400 transition duration-300"
+          >
             Contact Us
           </button>
         </div>
@@ -32,9 +42,12 @@ const Appointment = () => {
             <div className="lg:col-span-1 bg-white rounded-lg p-8 shadow-sm">
               <h3 className="text-2xl font-bold text-gray-900 mb-6">Appointments</h3>
               <p className="text-gray-600 mb-6 leading-relaxed">
-                Call 0335 6372826 or click to request a same-day appointment.
+                Get expert ENT care without delay. Contact us to schedule your appointment today.
               </p>
-              <button className="flex items-center bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg hover:bg-blue-700 transition duration-300 w-full justify-center">
+              <button 
+                onClick={handleContactUs}
+                className="flex items-center bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg hover:bg-blue-700 transition duration-300 w-full justify-center"
+              >
                 <CalendarIcon className="w-5 h-5 mr-2" />
                 REQUEST AN APPOINTMENT
               </button>

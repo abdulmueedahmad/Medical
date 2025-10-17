@@ -1,16 +1,25 @@
-import React from 'react';
-import { 
-  ExclamationTriangleIcon,
-  PhoneIcon,
-  TruckIcon,
+'use client';
+import {
   ClockIcon,
+  ExclamationTriangleIcon,
   HeartIcon,
+  PhoneIcon,
   ShieldCheckIcon,
-  UserGroupIcon,
-  MapPinIcon
+  TruckIcon
 } from '@heroicons/react/24/outline';
 
 const EmergencyCarePage = () => {
+  const handleEmergencyCall = () => {
+    const phoneNumber = "+923072027492"; // WhatsApp phone number for emergency
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handleNonEmergencyCall = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number for non-emergency consultation
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
   const emergencyServices = [
     {
       title: "24/7 Emergency Response",
@@ -25,54 +34,56 @@ const EmergencyCarePage = () => {
       responseTime: "Immediate"
     },
     {
-      title: "Ambulance Services",
-      description: "Fully equipped ambulances with trained paramedics",
+      title: "Medical Team",
+      description: "Fully equipped Team with trained paramedics",
       icon: TruckIcon,
       responseTime: "8-20 minutes"
     },
     {
-      title: "Trauma Care",
-      description: "Specialized trauma care and emergency surgery coordination",
+      title: "ENT Emergency Care",
+      description: "Specialized care for severe ear, nose, and throat conditions, including sudden hearing loss, nosebleeds, throat obstruction, and allergic reactions.",
       icon: ShieldCheckIcon,
       responseTime: "Immediate"
     }
   ];
 
-  const emergencyConditions = [
-    "Heart Attack / Chest Pain",
-    "Stroke Symptoms",
-    "Severe Breathing Difficulties", 
-    "Major Trauma / Accidents",
-    "Severe Allergic Reactions",
-    "Poisoning / Overdose",
-    "Severe Burns",
-    "Unconsciousness",
-    "Severe Bleeding",
-    "Seizures"
-  ];
+const emergencyConditions = [
+  "Severe Ear Pain or Sudden Hearing Loss",
+  "Nosebleeds That Won’t Stop",
+  "Foreign Object Stuck in Ear or Nose",
+  "Severe Throat Pain or Difficulty Breathing",
+  "Swelling of the Face, Neck, or Throat",
+  "Sudden Dizziness or Loss of Balance",
+  "Ear or Nose Injury with Heavy Bleeding",
+  "Infection Causing High Fever or Severe Pain",
+  "Persistent Hoarseness or Voice Loss",
+  "Severe Allergic Reaction Affecting Airways"
+];
+
 
   const responseTeam = [
-    {
-      role: "Emergency Physicians",
-      description: "Board-certified emergency medicine doctors",
-      availability: "24/7 On-call"
-    },
-    {
-      role: "Paramedics",
-      description: "Advanced life support certified paramedics",
-      availability: "24/7 Active"
-    },
-    {
-      role: "Emergency Nurses",
-      description: "Critical care trained emergency nurses",
-      availability: "24/7 Standby"
-    },
-    {
-      role: "Trauma Specialists",
-      description: "Specialized trauma and critical care experts",
-      availability: "On-call"
-    }
-  ];
+  {
+    role: "ENT Specialist (Otolaryngologist)",
+    description: "Expert in diagnosing and treating ear, nose, and throat disorders",
+    availability: "Available by Appointment and for Urgent Consultations"
+  },
+  {
+    role: "Audiologist",
+    description: "Specialist in hearing tests, balance assessment, and hearing aid fitting",
+    availability: "Available During Clinic Hours"
+  },
+  {
+    role: "Speech and Voice Therapist",
+    description: "Provides therapy for voice, speech, and swallowing disorders",
+    availability: "Available on Scheduled Sessions"
+  },
+  {
+    role: "ENT Staff",
+    description: "Trained nurses assisting with ENT procedures and patient care",
+    availability: "On-site During Clinic Hours"
+  }
+];
+
 
   return (
     <div className="min-h-screen bg-white">
@@ -109,14 +120,17 @@ const EmergencyCarePage = () => {
                 <p className="text-3xl font-bold text-red-600 mt-2">0335 6372826</p>
               </div>
               <div className="flex flex-col sm:flex-row gap-4">
-                <button className="bg-red-600 hover:bg-red-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                <button 
+                  onClick={handleEmergencyCall}
+                  className="bg-red-600 hover:bg-red-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center"
+                >
                   <PhoneIcon className="w-5 h-5 mr-2" />
                   Call Emergency Line
                 </button>
-                <button className="bg-white border-2 border-red-600 text-red-600 hover:bg-red-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                {/* <button className="bg-white border-2 border-red-600 text-red-600 hover:bg-red-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                   <MapPinIcon className="w-5 h-5 mr-2" />
                   Find Nearest Hospital
-                </button>
+                </button> */}
               </div>
             </div>
             <div className="relative">
@@ -137,7 +151,7 @@ const EmergencyCarePage = () => {
                     <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-3">
                       <TruckIcon className="w-6 h-6 text-blue-600" />
                     </div>
-                    <p className="font-semibold text-gray-900">Ambulance</p>
+                    <p className="font-semibold text-gray-900">Medical Care</p>
                     <p className="text-2xl font-bold text-blue-600">8-20 min</p>
                   </div>
                   <div className="text-center col-span-2">
@@ -248,10 +262,16 @@ const EmergencyCarePage = () => {
             Every second counts in an emergency. Our team is standing by 24/7 to provide immediate medical assistance.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-white text-red-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors text-xl">
+            <button 
+              onClick={handleEmergencyCall}
+              className="bg-white text-red-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors text-xl"
+            >
               🚨 CALL EMERGENCY: 0335 6372826
             </button>
-            <button className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-red-600 transition-colors">
+            <button 
+              onClick={handleNonEmergencyCall}
+              className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-red-600 transition-colors"
+            >
               Non-Emergency Consultation
             </button>
           </div>

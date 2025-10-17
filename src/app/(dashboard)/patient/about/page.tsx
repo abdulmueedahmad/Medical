@@ -1,8 +1,7 @@
-import React from 'react';
 import AboutHero from './components/AboutHero';
-import OurStory from './components/OurStory';
 import MissionVision from './components/MissionVision';
-import TeamSection from './components/TeamSection';
+import OurStory from './components/OurStory';
+// import TeamSection from './components/TeamSection';
 import StatsSection from './components/StatsSection';
 import WhyChooseUsAbout from './components/WhyChooseUsAbout';
 
@@ -21,8 +20,8 @@ const AboutUsPage = () => {
       {/* Statistics */}
       <StatsSection />
       
-      {/* Team Section */}
-      <TeamSection />
+      {/* Team Section
+      <TeamSection /> */}
       
       {/* Why Choose Us */}
       <WhyChooseUsAbout />

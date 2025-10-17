@@ -51,6 +51,17 @@ const Services = () => {
     setSelectedService(null);
   };
 
+  const openWhatsApp = (message: string) => {
+    const encodedMessage = encodeURIComponent(message);
+    const whatsappUrl = `https://wa.me/923356372826?text=${encodedMessage}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handleEarConditionContact = (buttonType: 'consultation' | 'contact') => {
+    const message = "Can I get more information about the ear conditions?";
+    openWhatsApp(message);
+  };
+
   const servicesData: Service[] = [
     {
       title: "Surgical Consultations (Procedures)",
@@ -403,10 +414,16 @@ const Services = () => {
                   Contact our healthcare professionals today to discuss your specific needs and create a personalized treatment plan.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors">
+                  <button 
+                    onClick={() => selectedService?.title === "Ear Conditions" ? handleEarConditionContact('consultation') : undefined}
+                    className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors"
+                  >
                     Schedule Consultation
                   </button>
-                  <button className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-3 px-6 rounded-lg border border-blue-200 transition-colors">
+                  <button 
+                    onClick={() => selectedService?.title === "Ear Conditions" ? handleEarConditionContact('contact') : undefined}
+                    className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-3 px-6 rounded-lg border border-blue-200 transition-colors"
+                  >
                     Contact Us Now
                   </button>
                 </div>

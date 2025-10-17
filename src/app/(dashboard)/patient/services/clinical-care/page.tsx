@@ -1,41 +1,51 @@
-import React from 'react';
-import { 
-  HomeIcon, 
-  HeartIcon, 
-  ClockIcon, 
-  UserGroupIcon,
+'use client';
+import {
+  BuildingOfficeIcon,
+  CalendarIcon,
   CheckCircleIcon,
-  PhoneIcon,
-  CalendarIcon
+  ClockIcon,
+  HeartIcon,
+  UserGroupIcon
 } from '@heroicons/react/24/outline';
 
-const HomeCarePage = () => {
+const ComprehensiveClinicalCarePage = () => {
+  const handleScheduleVisit = () => {
+    const phoneNumber = "+923072027492"; // WhatsApp phone number for scheduling
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number for general contact
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
   const features = [
-    "Qualified Nursing Care",
-    "Medication Management", 
-    "Wound Care & Dressing",
-    "Post-operative Care",
+    "Comprehensive Medical Consultations",
+    "Advanced Diagnostic Services", 
+    "Specialized ENT Treatments",
+    "Post-operative Follow-up Care",
     "Chronic Disease Management",
-    "Elder Care Services",
-    "Physical Therapy Support",
-    "Vital Signs Monitoring"
+    "Preventive Health Screenings",
+    "Video Consultations",
+    "Medical Care"
   ];
 
-  const caregiverTypes = [
+  const clinicalServices = [
     {
-      title: "Registered Nurses (RN)",
-      description: "Licensed professionals for complex medical care",
-      qualifications: ["Bachelor's in Nursing", "State License", "5+ years experience"]
+      title: "Expert Medical Consultations",
+      description: "Comprehensive evaluations by experienced physicians",
+      qualifications: ["Board-Certified Doctors", "Specialized Training", "15+ Years Experience"]
     },
     {
-      title: "Licensed Practical Nurses (LPN)",
-      description: "Skilled nurses for routine medical tasks",
-      qualifications: ["Nursing Certificate", "State License", "3+ years experience"]
+      title: "Advanced Diagnostic Services",
+      description: "State-of-the-art testing and imaging facilities",
+      qualifications: ["Modern Equipment", "Certified Technicians", "Accurate Results"]
     },
     {
-      title: "Certified Home Health Aides",
-      description: "Trained assistants for daily living support",
-      qualifications: ["CNA Certification", "Background Check", "Ongoing Training"]
+      title: "Specialized Treatment Plans",
+      description: "Personalized care tailored to individual needs",
+      qualifications: ["Evidence-Based Medicine", "Patient-Centered Approach", "Continuous Monitoring"]
     }
   ];
 
@@ -48,31 +58,37 @@ const HomeCarePage = () => {
             <div>
               <div className="flex items-center space-x-3 mb-6">
                 <div className="w-16 h-16 bg-green-500 rounded-2xl flex items-center justify-center">
-                  <HomeIcon className="w-8 h-8 text-white" />
+                  <BuildingOfficeIcon className="w-8 h-8 text-white" />
                 </div>
                 <div>
                   <h1 className="text-4xl lg:text-5xl font-bold text-gray-900">
-                    Home Care Services
+                    Comprehensive Clinical Care
                   </h1>
                   <p className="text-xl text-green-600 font-medium">
-                    Professional Care at Your Doorstep
+                    Expert Medical Care at Our Clinic
                   </p>
                 </div>
               </div>
               <p className="text-lg text-gray-600 mb-8 leading-relaxed">
-                Experience quality healthcare in the comfort and safety of your own home. 
-                Our experienced healthcare professionals provide comprehensive medical care 
-                tailored to your specific needs.
+                Experience exceptional healthcare in our modern, well-equipped clinical facility. 
+                Our experienced medical professionals provide comprehensive care with advanced 
+                diagnostic tools and personalized treatment plans tailored to your specific needs.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <button className="bg-green-600 hover:bg-green-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                <button 
+                  onClick={handleScheduleVisit}
+                  className="bg-green-600 hover:bg-green-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center"
+                >
                   <CalendarIcon className="w-5 h-5 mr-2" />
-                  Schedule Home Visit
+                  Schedule Clinic Visit
                 </button>
-                <button className="bg-white border-2 border-green-600 text-green-600 hover:bg-green-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+                {/* <button 
+                  onClick={handleContactUs}
+                  className="bg-white border-2 border-green-600 text-green-600 hover:bg-green-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center"
+                >
                   <PhoneIcon className="w-5 h-5 mr-2" />
-                  Call: 0335 6372826
-                </button>
+                  Contact Us: 0335 6372826
+                </button> */}
               </div>
             </div>
             <div className="relative">
@@ -83,21 +99,21 @@ const HomeCarePage = () => {
                       <HeartIcon className="w-6 h-6 text-green-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Starting from</p>
-                    <p className="text-2xl font-bold text-green-600">PKR 3,000</p>
+                    <p className="text-2xl font-bold text-green-600">PKR 2,000</p>
                   </div>
                   <div className="text-center">
                     <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center mx-auto mb-3">
                       <ClockIcon className="w-6 h-6 text-blue-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Duration</p>
-                    <p className="text-2xl font-bold text-blue-600">1-4 hours</p>
+                    <p className="text-2xl font-bold text-blue-600">30-60 min</p>
                   </div>
                   <div className="text-center col-span-2">
                     <div className="w-12 h-12 bg-purple-100 rounded-xl flex items-center justify-center mx-auto mb-3">
                       <UserGroupIcon className="w-6 h-6 text-purple-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Available</p>
-                    <p className="text-xl font-bold text-purple-600">Daily, 8 AM - 8 PM</p>
+                    <p className="text-xl font-bold text-purple-600">Mon-Sat, 4 PM - 8 PM</p>
                   </div>
                 </div>
               </div>
@@ -111,10 +127,10 @@ const HomeCarePage = () => {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold text-gray-900 mb-4">
-              What's Included in Our Home Care
+              What's Included in Our Clinical Care
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-              Comprehensive healthcare services delivered by qualified professionals in your home environment.
+              Comprehensive healthcare services delivered by qualified professionals in our modern clinical facility.
             </p>
           </div>
           
@@ -136,22 +152,22 @@ const HomeCarePage = () => {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-4xl font-bold text-gray-900 mb-4">
-              Our Qualified Caregivers
+              Our Clinical Excellence
             </h2>
             <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-              All our healthcare professionals are licensed, experienced, and committed to providing exceptional care.
+              Our medical facility combines advanced technology with experienced professionals to deliver exceptional healthcare services.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {caregiverTypes.map((caregiver, index) => (
+            {clinicalServices.map((service, index) => (
               <div key={index} className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-2xl p-8">
-                <h3 className="text-2xl font-bold text-gray-900 mb-4">{caregiver.title}</h3>
-                <p className="text-gray-600 mb-6">{caregiver.description}</p>
+                <h3 className="text-2xl font-bold text-gray-900 mb-4">{service.title}</h3>
+                <p className="text-gray-600 mb-6">{service.description}</p>
                 <div>
-                  <h4 className="font-semibold text-gray-900 mb-3">Qualifications:</h4>
+                  <h4 className="font-semibold text-gray-900 mb-3">Key Features:</h4>
                   <ul className="space-y-2">
-                    {caregiver.qualifications.map((qual, qIndex) => (
+                    {service.qualifications.map((qual, qIndex) => (
                       <li key={qIndex} className="flex items-center space-x-2">
                         <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
                         <span className="text-gray-700">{qual}</span>
@@ -169,16 +185,22 @@ const HomeCarePage = () => {
       <section className="py-20 bg-gradient-to-r from-green-600 to-emerald-600">
         <div className="max-w-4xl mx-auto px-6 text-center">
           <h2 className="text-4xl font-bold text-white mb-6">
-            Ready to Get Started with Home Care?
+            Ready to Experience Quality Clinical Care?
           </h2>
           <p className="text-xl text-green-100 mb-8">
-            Contact us today to discuss your home care needs and schedule a consultation.
+            Contact us today to discuss your healthcare needs and schedule a consultation at our clinic.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-white text-green-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors">
+            <button 
+              onClick={handleScheduleVisit}
+              className="bg-white text-green-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors"
+            >
               Schedule Consultation
             </button>
-            <button className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-green-600 transition-colors">
+            <button 
+              onClick={handleContactUs}
+              className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-green-600 transition-colors"
+            >
               Call Now: 0335 6372826
             </button>
           </div>
@@ -188,4 +210,4 @@ const HomeCarePage = () => {
   );
 };
 
-export default HomeCarePage;
+export default ComprehensiveClinicalCarePage;

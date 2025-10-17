@@ -1,8 +1,21 @@
 
+'use client';
+
 const StatsSection = () => {
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handleScheduleConsultation = () => {
+    const phoneNumber = "+923072027492"; // WhatsApp phone number for consultations
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
   const stats = [
     {
-      number: "5,000+",
+      number: "15,000+",
       label: "Patients Served",
       description: "Happy families trust us with their healthcare needs",
       icon: (
@@ -13,7 +26,7 @@ const StatsSection = () => {
       color: "blue"
     },
     {
-      number: "10+",
+      number: "15+",
       label: "Years Experience",
       description: "Decade of excellence in home healthcare services",
       icon: (
@@ -23,19 +36,19 @@ const StatsSection = () => {
       ),
       color: "green"
     },
+    // {
+    //   number: "50+",
+    //   label: "Healthcare Professionals",
+    //   description: "Qualified doctors, nurses, and specialists on our team",
+    //   icon: (
+    //     <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    //       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+    //     </svg>
+    //   ),
+    //   color: "purple"
+    // },
     {
-      number: "50+",
-      label: "Healthcare Professionals",
-      description: "Qualified doctors, nurses, and specialists on our team",
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-        </svg>
-      ),
-      color: "purple"
-    },
-    {
-      number: "24/7",
+      number: "Monday to Saturday",
       label: "Available Support",
       description: "Round-the-clock emergency and consultation services",
       icon: (
@@ -47,8 +60,8 @@ const StatsSection = () => {
     },
     {
       number: "15+",
-      label: "Medical Specialties",
-      description: "Comprehensive range of healthcare services available",
+      label: "Medical Surgeries",
+      description: "Comprehensive range of Surgeries related to ENT are available",
       icon: (
         <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
@@ -132,16 +145,22 @@ const StatsSection = () => {
         {/* Bottom CTA Section */}
         <div className="mt-20 bg-gradient-to-r from-blue-600 to-green-600 rounded-3xl p-8 lg:p-12 text-center text-white">
           <h3 className="text-3xl lg:text-4xl font-bold mb-4">
-            Ready to Experience Quality Healthcare at Home?
+            Ready to Experience Quality Healthcare?
           </h3>
           <p className="text-xl opacity-90 mb-8 max-w-2xl mx-auto">
-            Join thousands of satisfied patients who have chosen Health at Home for their medical needs
+            Join hundreds of satisfied patients who trust our clinic for their medical care and personalized treatment.Experience compassionate, professional, and reliable healthcare — all under one roof.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-white text-blue-600 hover:bg-gray-100 font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg">
+            <button 
+              onClick={handleScheduleConsultation}
+              className="bg-white text-blue-600 hover:bg-gray-100 font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg"
+            >
               Schedule Consultation
             </button>
-            <button className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-blue-600 font-semibold py-4 px-8 rounded-xl transition-colors">
+            <button 
+              onClick={handleContactUs}
+              className="bg-transparent border-2 border-white text-white hover:bg-white hover:text-blue-600 font-semibold py-4 px-8 rounded-xl transition-colors"
+            >
               Contact Us Now
             </button>
           </div>

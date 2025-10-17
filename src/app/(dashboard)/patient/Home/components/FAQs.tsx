@@ -7,8 +7,8 @@ const FAQs = () => {
 
   const faqData = [
     {
-      question: "What is home care services for seniors?",
-      answer: "Home care provides a wide range of medical and personal services to seniors in the comfort of their own homes, including skilled nursing, personal care attendants, physiotherapy, telemedicine, and home-based lab tests.\n\nHome care is important in Pakistani society because it allows children to complete their parental commitments while balancing family and profession. It matches with our principles of respect and care for the elderly, allowing seniors to preserve their dignity and independence in a familiar environment."
+      question: "What services are available for seniors at the clinic?",
+      answer: "The clinic offers a wide range of medical and personal care services for seniors, including regular checkups, physiotherapy, teleconsultations, and diagnostic lab tests.\n\nProviding quality senior care is deeply valued in our society, as it helps families fulfill their responsibilities toward their elders while managing daily life and work. This approach reflects our commitment to respect and compassion for the elderly, allowing seniors to maintain their dignity, independence, and comfort in a trusted clinical environment."
     },
     {
       question: "What makes us different from other home care agencies in Pakistan?",
@@ -19,12 +19,12 @@ const FAQs = () => {
       answer: "No, we don't cater to patients in emergency situations. In such an emergency, please call the ambulance and take the patient to the nearest hospital as soon as possible."
     },
     {
-      question: "What are the common home care services?",
-      answer: "Home care services are tailored to individual needs, typically assisting with everyday duties such as bathing, dressing, grooming, and medication administration. Nursing care is also widely available, offering specialised services like as wound treatment and IV monitoring. These services allow people to preserve their independence and well-being at home, which is especially helpful for people who have chronic illnesses or are recovering from surgery."
+      question: "What are the common clinic services?",
+      answer: "Clinic services are tailored to meet individual patient needs, typically including consultations, diagnosis, treatment, and follow-up care. Additional services such as physiotherapy, wound management, and IV therapy are also available to support recovery and overall well-being.\n\nThese services help patients maintain their health, independence, and comfort under professional medical supervision — especially beneficial for those managing chronic conditions or recovering from illness or surgery."
     },
     {
-      question: "Are Health At Home's nurses reliable and trustworthy?",
-      answer: "Yes, absolutely. All our nurses and caregivers undergo rigorous background checks and are trained to international standards. We ensure they have the necessary medical qualifications and demonstrate the empathy and professionalism required for quality home healthcare. Our commitment to reliability and trustworthiness is what sets us apart in the industry."
+      question: "Are the clinic’s medical services reliable and trustworthy?",
+      answer: "Yes, absolutely. All procedures and treatments at the clinic are conducted with utmost professionalism and care. The doctor is fully qualified and adheres to the highest medical standards to ensure patient safety and satisfaction.\n\nOur commitment to reliability, compassion, and ethical medical practice is what sets the clinic apart, providing patients with confidence and trust in every visit."
     }
   ];
 

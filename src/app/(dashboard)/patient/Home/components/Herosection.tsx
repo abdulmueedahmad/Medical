@@ -1,7 +1,14 @@
+'use client';
 import { PhoneIcon as Phone } from '@heroicons/react/24/outline';
 
 const HeroSection = () => {
-  const doctorImageUrl = "/assets/doctor.jpg"; 
+  const doctorImageUrl = "/assets/doctor.jpg";
+
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  }; 
 
   return (
     <section className="relative h-[650px] bg-gradient-to-br from-blue-50 to-white overflow-hidden">
@@ -18,7 +25,10 @@ const HeroSection = () => {
             <p className="text-lg text-gray-600 mb-8 max-w-md leading-relaxed">
               Our compassionate and professional staff is here to take care of your loved ones
             </p>
-            <button className="flex items-center bg-blue-800 text-white font-semibold py-3 px-8 rounded-xl shadow-lg hover:bg-blue-900 transition duration-300 w-fit">
+            <button 
+              onClick={handleContactUs}
+              className="flex items-center bg-blue-800 text-white font-semibold py-3 px-8 rounded-xl shadow-lg hover:bg-blue-900 transition duration-300 w-fit"
+            >
               <Phone className="w-5 h-5 mr-3"/>
               Contact Us
             </button>

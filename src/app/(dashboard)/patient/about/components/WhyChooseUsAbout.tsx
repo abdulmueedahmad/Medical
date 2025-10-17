@@ -1,4 +1,3 @@
-import React from 'react';
 
 const WhyChooseUsAbout = () => {
   const reasons = [
@@ -24,7 +23,7 @@ const WhyChooseUsAbout = () => {
     },
     {
       title: "Advanced Medical Equipment",
-      description: "We bring hospital-grade medical equipment and diagnostic tools directly to your home for comprehensive healthcare services.",
+      description: "We provide hospital-grade medical equipment and advanced diagnostic tools within the clinic, ensuring comprehensive and high-quality healthcare services for every patient.",
       icon: (
         <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
@@ -32,16 +31,16 @@ const WhyChooseUsAbout = () => {
       ),
       color: "purple"
     },
-    {
-      title: "Emergency Response",
-      description: "24/7 emergency medical response team ready to provide immediate care and support whenever you need it most.",
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-        </svg>
-      ),
-      color: "red"
-    },
+    // {
+    //   title: "Emergency Response",
+    //   description: "24/7 emergency medical response team ready to provide immediate care and support whenever you need it most.",
+    //   icon: (
+    //     <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    //       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+    //     </svg>
+    //   ),
+    //   color: "red"
+    // },
     {
       title: "Affordable Pricing",
       description: "Transparent, competitive pricing with flexible payment options and insurance coverage to make healthcare accessible to all families.",
@@ -90,7 +89,11 @@ const WhyChooseUsAbout = () => {
             <span className="text-green-600"> Different</span>
           </h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            We're not just another healthcare provider. Here's what sets Health at Home apart from the rest
+           We're not just another healthcare provider. Here’s what sets us apart from the rest:
+           Our focus on personalized care, 
+           medical excellence, 
+           and patient satisfaction ensures that 
+           every individual receives the attention and treatment they truly deserve.
           </p>
         </div>
 
@@ -142,8 +145,8 @@ const WhyChooseUsAbout = () => {
                 </div>
               </div>
               <p className="text-gray-600 mb-4 italic">
-                "The care my mother received at home was exceptional. The nurses were professional, 
-                caring, and made her recovery so much more comfortable."
+                "The care I received at the clinic was exceptional. The doctor was professional, 
+                compassionate, and made my recovery far more comfortable and reassuring.”
               </p>
               <div className="font-semibold text-gray-900">- Fatima Ali</div>
               <div className="text-sm text-gray-600">Daughter of Patient</div>
@@ -161,8 +164,8 @@ const WhyChooseUsAbout = () => {
                 </div>
               </div>
               <p className="text-gray-600 mb-4 italic">
-                "Dr. Hassan's home visits for my ENT issues saved me so much time and discomfort. 
-                The treatment was just as effective as going to the hospital."
+               “Visiting Dr.Sharif’s clinic for my ENT treatment saved me time and discomfort. 
+               The care I received was highly effective — just as thorough and professional as any hospital experience.”
               </p>
               <div className="font-semibold text-gray-900">- Ahmed Khan</div>
               <div className="text-sm text-gray-600">Patient</div>
@@ -180,8 +183,8 @@ const WhyChooseUsAbout = () => {
                 </div>
               </div>
               <p className="text-gray-600 mb-4 italic">
-                "The physiotherapy sessions at home helped my father regain his mobility after surgery. 
-                The team was incredibly patient and encouraging."
+               “The ENT treatments at the clinic helped my father recover from his chronic ear and throat issues.
+Dr. Sharif was incredibly patient, attentive, and made the entire treatment process comfortable and effective.”
               </p>
               <div className="font-semibold text-gray-900">- Sadia Malik</div>
               <div className="text-sm text-gray-600">Family Member</div>

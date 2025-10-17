@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import { ChevronDownIcon, EnvelopeIcon, MagnifyingGlassIcon, PhoneIcon } from '@heroicons/react/24/outline';
 import Link from 'next/link';
-import { ChevronDownIcon, MagnifyingGlassIcon, PhoneIcon, EnvelopeIcon } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 
 const Header = () => {
   const [isServicesOpen, setIsServicesOpen] = useState(false);
@@ -15,7 +15,7 @@ const Header = () => {
       href: '/patient/services',
       hasDropdown: true,
       dropdownItems: [
-        { name: 'Home Care', href: '/patient/services/home-care' },
+        { name: 'Clinical Care', href: '/patient/services/clinical-care' },
         { name: 'Medical Consultation', href: '/patient/services/consultation' },
         { name: 'Emergency Care', href: '/patient/services/emergency' },
         { name: 'Health Monitoring', href: '/patient/services/monitoring' }

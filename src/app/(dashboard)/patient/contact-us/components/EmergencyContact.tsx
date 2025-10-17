@@ -1,31 +1,29 @@
 "use client";
 
-import React from 'react';
-import { 
-  ExclamationTriangleIcon,
-  PhoneIcon,
+import {
   ClockIcon,
+  ExclamationTriangleIcon,
   HeartIcon,
-  TruckIcon,
-  UserGroupIcon,
-  ShieldCheckIcon
+  PhoneIcon,
+  ShieldCheckIcon,
+  UserGroupIcon
 } from '@heroicons/react/24/outline';
 
 const EmergencyContact = () => {
   const emergencyServices = [
     {
       icon: PhoneIcon,
-      title: "Emergency Hotline",
+      title: "Emergency Contact Number",
       contact: "0335 6372826",
       description: "24/7 immediate medical response",
       action: "tel:03356372826",
       color: "red"
     },
     {
-      icon: TruckIcon,
-      title: "Mobile Emergency Unit",
-      contact: "Available 24/7",
-      description: "Rapid response medical team",
+      icon: UserGroupIcon,
+      title: "Patient Support Desk",
+      contact: "Available During Clinic Hours",
+      description: "Guidance and assistance for all ENT consultations",
       action: "#",
       color: "blue"
     },
@@ -41,29 +39,30 @@ const EmergencyContact = () => {
 
   const emergencyTypes = [
     {
-      category: "Cardiac Emergencies",
-      symptoms: ["Chest pain", "Heart attack symptoms", "Severe shortness of breath", "Irregular heartbeat"],
+      category: "Ear Emergencies",
+      symptoms: ["Sudden hearing loss", "Severe ear pain", "Foreign object in ear", "Ear bleeding or discharge"],
       icon: HeartIcon,
       color: "red"
     },
     {
-      category: "Respiratory Issues",
-      symptoms: ["Difficulty breathing", "Severe asthma attack", "Choking", "Allergic reactions"],
+      category: "Nose & Sinus Emergencies",
+      symptoms: ["Heavy or persistent nosebleed", "Severe nasal blockage", "Facial swelling or sinus pain", "Foreign object in nose"],
       icon: ShieldCheckIcon,
       color: "blue"
     },
     {
-      category: "Trauma & Injuries",
-      symptoms: ["Severe bleeding", "Fractures", "Head injuries", "Burns"],
+      category: "Throat Emergencies",
+      symptoms: ["Difficulty breathing or swallowing", "Severe throat pain", "Tonsil or neck swelling", "Voice loss or hoarseness"],
       icon: ExclamationTriangleIcon,
       color: "orange"
     },
     {
-      category: "Medical Emergencies",
-      symptoms: ["Stroke symptoms", "Severe pain", "Loss of consciousness", "Poisoning"],
+      category: "Allergic & Infection Emergencies",
+      symptoms: ["Severe allergic reaction affecting breathing", "High fever with ear or throat infection", "Swelling of Throat or Neck", "Sudden dizziness or vertigo"],
       icon: UserGroupIcon,
       color: "purple"
     }
+
   ];
 
   const emergencySteps = [
@@ -103,7 +102,7 @@ const EmergencyContact = () => {
             Emergency Medical Services
           </h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            When every second counts, our emergency medical team is ready to respond. 
+            When every second counts, our emergency medical team is ready to respond.
             Available 24/7 for all medical emergencies in Multan and surrounding areas.
           </p>
         </div>
@@ -196,7 +195,7 @@ const EmergencyContact = () => {
                   <PhoneIcon className="w-8 h-8 text-white" />
                 </div>
                 <h3 className="text-2xl font-bold mb-2">Emergency Hotline</h3>
-                <a 
+                <a
                   href="tel:03356372826"
                   className="text-4xl font-bold text-white hover:text-red-200 transition-colors"
                 >
@@ -221,10 +220,10 @@ const EmergencyContact = () => {
                   <span className="text-gray-600">Emergency Response</span>
                   <span className="font-semibold text-red-600">5-10 minutes</span>
                 </div>
-                <div className="flex justify-between items-center">
+                {/* <div className="flex justify-between items-center">
                   <span className="text-gray-600">Mobile Unit Dispatch</span>
                   <span className="font-semibold text-blue-600">3-7 minutes</span>
-                </div>
+                </div> */}
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Phone Consultation</span>
                   <span className="font-semibold text-green-600">Immediate</span>
@@ -241,9 +240,9 @@ const EmergencyContact = () => {
             <div>
               <h4 className="text-lg font-bold text-yellow-800 mb-2">Important Notice</h4>
               <p className="text-yellow-700">
-                For life-threatening emergencies, call our emergency hotline immediately. 
-                Do not use the contact form for urgent medical situations. Our emergency 
-                medical team is trained to handle all types of medical crises and will 
+                For life-threatening emergencies, call our emergency hotline immediately.
+                Do not use the contact form for urgent medical situations. Our emergency
+                medical team is trained to handle all types of medical crises and will
                 provide immediate assistance or dispatch our mobile emergency unit to your location.
               </p>
             </div>

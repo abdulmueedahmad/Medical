@@ -15,19 +15,19 @@ const ServiceSelection = () => {
   const services = [
     {
       id: 'home-visit',
-      title: 'Home Visit',
-      description: 'Professional healthcare at your doorstep',
+      title: 'Hearing Aid & Device Fitting',
+      description: 'Expert care for hearing improvement and maintenance',
       icon: HomeIcon,
-      price: 'PKR 2,500',
+      price: 'PKR 2,000',
       duration: '45-60 min',
       features: [
-        'Qualified healthcare professional visits your home',
-        'Complete medical examination',
-        'Medication administration if needed',
-        'Health monitoring and vital signs check',
+        'Detailed hearing assessment',
+        'Customized device selection',
+        'Fitting and adjustment',
+        'Follow-up care',
         'Personalized care plan'
       ],
-      availability: 'Available 7 days a week',
+      availability: 'Available 6 days a week',
       color: 'blue'
     },
     {
@@ -35,7 +35,7 @@ const ServiceSelection = () => {
       title: 'Video Consultation',
       description: 'Secure online consultation with doctors',
       icon: VideoCameraIcon,
-      price: 'PKR 1,500',
+      price: 'PKR 2,000',
       duration: '15-30 min',
       features: [
         'HD video call with certified doctors',
