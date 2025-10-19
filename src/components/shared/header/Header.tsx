@@ -1,11 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 const Header = () => {
   const [isServicesOpen, setIsServicesOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileServicesOpen, setIsMobileServicesOpen] = useState(false);
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   const navigationItems = [
     { name: 'Home', href: '/patient' },
@@ -105,7 +110,7 @@ const Header = () => {
                       </button>
 
                       {/* Dropdown */}
-                      {isServicesOpen && (
+                      {isClient && isServicesOpen && (
                         <div className="absolute top-full left-0 pt-2 z-50">
                           <div className="w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-2 overflow-hidden">
                             {item.dropdownItems?.map((dropdownItem) => (
@@ -153,7 +158,7 @@ const Header = () => {
       </div>
 
       {/* Mobile Navigation Menu */}
-      {isMobileMenuOpen && (
+      {isClient && isMobileMenuOpen && (
         <div className="lg:hidden bg-white border-b border-gray-200 shadow-lg">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-2">
             {navigationItems.map((item) => (

@@ -34,7 +34,7 @@ const ComprehensiveClinicalCarePage = () => {
   const clinicalServices = [
     {
       title: "Expert Medical Consultations",
-      description: "Comprehensive evaluations by experienced physicians",
+      description: "Comprehensive evaluations by experienced doctor",
       qualifications: ["Board-Certified Doctors", "Specialized Training", "15+ Years Experience"]
     },
     {

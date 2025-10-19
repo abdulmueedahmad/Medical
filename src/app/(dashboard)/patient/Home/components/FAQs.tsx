@@ -8,7 +8,7 @@ const FAQs = () => {
   const faqData = [
     {
       question: "What services are available for seniors at the clinic?",
-      answer: "The clinic offers a wide range of medical and personal care services for seniors, including regular checkups, physiotherapy, teleconsultations, and diagnostic lab tests.\n\nProviding quality senior care is deeply valued in our society, as it helps families fulfill their responsibilities toward their elders while managing daily life and work. This approach reflects our commitment to respect and compassion for the elderly, allowing seniors to maintain their dignity, independence, and comfort in a trusted clinical environment."
+      answer: "The clinic offers a comprehensive range of ENT services for patients of all ages, including ear cleaning, hearing assessments, sinus treatments, allergy testing, and endoscopic examinations.Providing quality ENT care is especially important for maintaining daily comfort and well-being — from treating hearing difficulties to managing chronic sinus or throat issues. Our commitment to compassionate, patient-centered care ensures every individual receives precise diagnosis, effective treatment, and lasting relief in a trusted clinical environment."
     },
     {
       question: "What makes us different from other ENT care agencies in Pakistan?",
