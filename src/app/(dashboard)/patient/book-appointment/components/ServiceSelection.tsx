@@ -61,10 +61,45 @@ const ServiceSelection = () => {
         'Specialist consultations',
         'Immediate treatment if required'
       ],
-      availability: 'Mon-Sat: 8 AM - 8 PM',
+      availability: 'Mon-Sat: 4 PM - 8 PM',
       color: 'purple'
     }
   ];
+
+  const handleContinueWithService = () => {
+    const selectedServiceData = services.find(service => service.id === selectedService);
+    
+    if (!selectedServiceData) {
+      alert('Please select a service first.');
+      return;
+    }
+
+    // Construct WhatsApp message with service details
+    const message = `
+🏥 *Service Booking Request*
+
+📋 *Selected Service:* ${selectedServiceData.title}
+📝 *Description:* ${selectedServiceData.description}
+💰 *Price:* ${selectedServiceData.price}
+⏰ *Duration:* ${selectedServiceData.duration}
+📅 *Availability:* ${selectedServiceData.availability}
+
+✅ *What's Included:*
+${selectedServiceData.features.map(feature => `• ${feature}`).join('\n')}
+
+I would like to book this service. Please confirm availability and next steps.
+
+Sent from the appointment booking form 🩺
+`;
+
+    // WhatsApp number and URL
+    const phoneNumber = "923072027492";
+    const encodedMessage = encodeURIComponent(message);
+    const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+
+    // Open WhatsApp
+    window.open(whatsappUrl, '_blank');
+  };
 
   return (
     <section className="py-20 bg-gray-50">
@@ -161,7 +196,10 @@ const ServiceSelection = () => {
 
         {/* Continue Button */}
         <div className="text-center mt-12">
-          <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-12 rounded-xl transition-colors">
+          <button 
+            onClick={handleContinueWithService}
+            className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-12 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl"
+          >
             Continue with Selected Service
           </button>
         </div>

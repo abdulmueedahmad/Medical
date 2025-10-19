@@ -12,6 +12,8 @@ import { useState } from 'react';
 
 const HealthMonitoringPage = () => {
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedPlanDetails, setSelectedPlanDetails] = useState<any>(null);
 
   const handleContactUs = () => {
     const phoneNumber = "+923356372826"; // WhatsApp phone number for contact
@@ -20,11 +22,20 @@ const HealthMonitoringPage = () => {
   };
 
   const handlePlanSelection = (planName: string) => {
+    const plan = monitoringPlans.find(p => p.name === planName);
     setSelectedPlan(planName);
-    // You can add additional logic here, like showing a confirmation modal
-    // or redirecting to a checkout page
-    alert(`You selected the ${planName} plan! Contact us via WhatsApp to proceed.`);
+    setSelectedPlanDetails(plan);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setSelectedPlanDetails(null);
+  };
+
+  const handleProceedWithWhatsApp = () => {
     handleContactUs();
+    closeModal();
   };
   const monitoringServices = [
   {
@@ -235,9 +246,11 @@ const HealthMonitoringPage = () => {
               <div key={index} className={`rounded-2xl p-8 shadow-lg hover:shadow-xl transition-all duration-300 relative cursor-pointer ${
                 selectedPlan === plan.name 
                   ? 'bg-gradient-to-br from-teal-100 to-cyan-200 border-2 border-teal-600 transform scale-105' 
-                  : plan.popular 
-                    ? 'bg-gradient-to-br from-teal-50 to-cyan-100 border-2 border-teal-500' 
-                    : 'bg-white border-2 border-transparent hover:border-teal-200'
+                  : selectedPlan && selectedPlan !== plan.name
+                    ? 'bg-white border-2 border-transparent hover:border-teal-200'
+                    : plan.popular 
+                      ? 'bg-gradient-to-br from-teal-50 to-cyan-100 border-2 border-teal-500' 
+                      : 'bg-white border-2 border-transparent hover:border-teal-200'
               }`}>
                 {plan.popular && (
                   <div className="absolute -top-4 left-1/2 transform -translate-x-1/2">
@@ -266,9 +279,11 @@ const HealthMonitoringPage = () => {
                   className={`w-full py-4 px-6 rounded-xl font-semibold transition-all duration-300 ${
                     selectedPlan === plan.name
                       ? 'bg-teal-700 text-white shadow-lg transform scale-105'
-                      : plan.popular 
-                        ? 'bg-teal-600 hover:bg-teal-700 text-white hover:shadow-lg hover:transform hover:scale-105' 
-                        : 'bg-gray-100 hover:bg-teal-600 hover:text-white text-gray-900 hover:shadow-lg hover:transform hover:scale-105'
+                      : selectedPlan && selectedPlan !== plan.name
+                        ? 'bg-gray-100 hover:bg-teal-600 hover:text-white text-gray-900 hover:shadow-lg hover:transform hover:scale-105'
+                        : plan.popular 
+                          ? 'bg-teal-600 hover:bg-teal-700 text-white hover:shadow-lg hover:transform hover:scale-105' 
+                          : 'bg-gray-100 hover:bg-teal-600 hover:text-white text-gray-900 hover:shadow-lg hover:transform hover:scale-105'
                   }`}
                 >
                   {selectedPlan === plan.name ? '✓ Selected' : `Proceed with ${plan.name}`}
@@ -326,6 +341,87 @@ const HealthMonitoringPage = () => {
           </div>
         </div>
       </section>
+
+      {/* Beautiful Modal */}
+      {isModalOpen && selectedPlanDetails && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backdropFilter: 'blur(8px)' }}
+        >
+          {/* Backdrop */}
+          <div 
+            className="absolute inset-0 bg-transparent"
+            onClick={closeModal}
+          ></div>
+          
+          {/* Modal Content */}
+          <div className="relative bg-white rounded-3xl shadow-2xl max-w-md w-full mx-4 transform transition-all duration-300 scale-100">
+            {/* Close Button */}
+            <button
+              onClick={closeModal}
+              className="absolute top-4 right-4 w-8 h-8 bg-gray-100 hover:bg-gray-200 rounded-full flex items-center justify-center transition-colors z-10"
+            >
+              <svg className="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+
+            {/* Header */}
+            <div className="bg-gradient-to-r from-teal-500 to-cyan-500 rounded-t-3xl p-6 text-center">
+              <div className="w-16 h-16 bg-white bg-opacity-20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <ShieldCheckIcon className="w-8 h-8 text-white" />
+              </div>
+              <h3 className="text-2xl font-bold text-white mb-2">Plan Selected!</h3>
+              <p className="text-teal-100">You've chosen the perfect monitoring plan</p>
+            </div>
+
+            {/* Content */}
+            <div className="p-6">
+              <div className="text-center mb-6">
+                <h4 className="text-xl font-bold text-gray-900 mb-2">{selectedPlanDetails.name}</h4>
+                <div className="flex items-baseline justify-center mb-4">
+                  <span className="text-3xl font-bold text-teal-600">{selectedPlanDetails.price}</span>
+                </div>
+              </div>
+
+              {/* Features Preview */}
+              <div className="mb-6">
+                <p className="text-sm font-medium text-gray-700 mb-3">What's included:</p>
+                <div className="space-y-2">
+                  {selectedPlanDetails.features.slice(0, 3).map((feature: string, index: number) => (
+                    <div key={index} className="flex items-center space-x-2">
+                      <div className="w-2 h-2 bg-teal-500 rounded-full"></div>
+                      <span className="text-sm text-gray-600">{feature}</span>
+                    </div>
+                  ))}
+                  {selectedPlanDetails.features.length > 3 && (
+                    <div className="flex items-center space-x-2">
+                      <div className="w-2 h-2 bg-teal-500 rounded-full"></div>
+                      <span className="text-sm text-gray-600">+ {selectedPlanDetails.features.length - 3} more features</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="space-y-3">
+                <button
+                  onClick={handleProceedWithWhatsApp}
+                  className="w-full bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-white font-semibold py-4 px-6 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg"
+                >
+                  Continue via WhatsApp
+                </button>
+                <button
+                  onClick={closeModal}
+                  className="w-full bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium py-3 px-6 rounded-xl transition-colors"
+                >
+                  Choose Different Plan
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,12 +1,12 @@
 "use client";
 
 import {
-    ChatBubbleLeftRightIcon,
-    EnvelopeIcon,
-    ExclamationTriangleIcon,
-    PaperAirplaneIcon,
-    PhoneIcon,
-    UserIcon
+  ChatBubbleLeftRightIcon,
+  EnvelopeIcon,
+  ExclamationTriangleIcon,
+  PaperAirplaneIcon,
+  PhoneIcon,
+  UserIcon
 } from '@heroicons/react/24/outline';
 import React, { useState } from 'react';
 
@@ -40,7 +40,9 @@ const ContactForm = () => {
     { value: 'emergency', label: 'Emergency', color: 'red', desc: 'Immediate attention required' }
   ];
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
@@ -51,14 +53,28 @@ const ContactForm = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    
-    // Simulate form submission
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    console.log('Contact form data:', formData);
-    alert('Thank you for contacting us! We will get back to you within 24 hours.');
-    
-    // Reset form
+
+    // Construct WhatsApp message
+    const message = `
+💬 *New Contact Inquiry*
+
+👤 *Name:* ${formData.firstName} ${formData.lastName}
+📧 *Email:* ${formData.email}
+📞 *Phone:* ${formData.phone || 'N/A'}
+
+📌 *Subject:* ${formData.subject}
+⚡ *Priority:* ${formData.priority}
+📝 *Message:* ${formData.message}
+`;
+
+    const encodedMessage = encodeURIComponent(message);
+    const phoneNumber = "923072027492"; // without + sign
+    const whatsappURL = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+
+    // Redirect user to WhatsApp
+    window.open(whatsappURL, "_blank");
+
+    // Optional: Reset form after redirect
     setFormData({
       firstName: '',
       lastName: '',
@@ -68,7 +84,7 @@ const ContactForm = () => {
       priority: 'general',
       message: ''
     });
-    
+
     setIsSubmitting(false);
   };
 
@@ -106,7 +122,7 @@ const ContactForm = () => {
               />
             </div>
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Last Name *
@@ -142,7 +158,7 @@ const ContactForm = () => {
               />
             </div>
           </div>
-          
+
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               Phone Number
@@ -175,12 +191,14 @@ const ContactForm = () => {
           >
             <option value="">Select a subject</option>
             {subjects.map((subject) => (
-              <option key={subject} value={subject}>{subject}</option>
+              <option key={subject} value={subject}>
+                {subject}
+              </option>
             ))}
           </select>
         </div>
 
-        {/* Priority Level */}
+        {/* Priority */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-3">
             Priority Level *
@@ -196,13 +214,17 @@ const ContactForm = () => {
                   onChange={handleInputChange}
                   className="sr-only"
                 />
-                <div className={`p-4 border-2 rounded-lg transition-colors ${
-                  formData.priority === priority.value
-                    ? `border-${priority.color}-500 bg-${priority.color}-50`
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}>
+                <div
+                  className={`p-4 border-2 rounded-lg transition-colors ${
+                    formData.priority === priority.value
+                      ? `border-${priority.color}-500 bg-${priority.color}-50`
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
+                >
                   <div className="text-center">
-                    <p className="font-semibold text-gray-900">{priority.label}</p>
+                    <p className="font-semibold text-gray-900">
+                      {priority.label}
+                    </p>
                     <p className="text-sm text-gray-600">{priority.desc}</p>
                   </div>
                 </div>
@@ -233,7 +255,9 @@ const ContactForm = () => {
             <div className="flex items-start space-x-3">
               <ExclamationTriangleIcon className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-red-800 font-semibold mb-1">Medical Emergency</h4>
+                <h4 className="text-red-800 font-semibold mb-1">
+                  Medical Emergency
+                </h4>
                 <p className="text-red-700 text-sm">
                   For immediate medical emergencies, please Contact Us directly at{' '}
                   <a href="tel:03356372826" className="font-semibold underline">

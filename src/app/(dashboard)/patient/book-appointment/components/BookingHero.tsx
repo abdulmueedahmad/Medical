@@ -1,11 +1,43 @@
 "use client";
 import {
   CalendarDaysIcon,
-  ClockIcon,
-  PhoneIcon
+  ClockIcon
 } from '@heroicons/react/24/outline';
+import { useState } from 'react';
 
 const BookingHero = () => {
+  const [selectedBookingType, setSelectedBookingType] = useState<string | null>(null);
+
+  const handleContactUs = () => {
+    const phoneNumber = "+923356372826"; // WhatsApp phone number
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+    window.open(whatsappUrl, '_blank');
+  };
+
+  const handleBookingSelection = (bookingType: string) => {
+    setSelectedBookingType(bookingType);
+  };
+
+  const handleContinueBooking = () => {
+    if (!selectedBookingType) {
+      alert('Please select a booking type first.');
+      return;
+    }
+
+    let phoneNumber = "";
+    let message = "";
+
+    if (selectedBookingType === "Clinic Visit") {
+      phoneNumber = "+923072027492";
+      message = "I would like to book a clinic visit appointment.";
+    } else if (selectedBookingType === "Video Call") {
+      phoneNumber = "+923356372826";
+      message = "I would like to book a video call appointment.";
+    }
+
+    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(message)}`;
+    window.open(whatsappUrl, '_blank');
+  };
   const quickStats = [
     {
       icon: CalendarDaysIcon,
@@ -61,14 +93,16 @@ const BookingHero = () => {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 mb-12">
-              <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
-                <CalendarDaysIcon className="w-5 h-5 mr-2" />
-                Book Now
+              <button 
+                onClick={handleContactUs}
+                className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors"
+              >
+                Contact Us
               </button>
-              <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
+              {/* <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                 <PhoneIcon className="w-5 h-5 mr-2" />
                 Call: 0335 6372826
-              </button>
+              </button> */}
             </div>
 
             {/* Quick Stats */}
@@ -96,27 +130,59 @@ const BookingHero = () => {
               <div className="space-y-4">
                 {/* Service Options */}
                 <div className="grid grid-cols-1 gap-3">
-                  <div className="p-4 border-2 border-blue-200 rounded-xl bg-blue-50 cursor-pointer hover:border-blue-400 transition-colors">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-                        <CalendarDaysIcon className="w-5 h-5 text-white" />
+                  <div 
+                    onClick={() => handleBookingSelection("Clinic Visit")}
+                    className={`p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+                      selectedBookingType === "Clinic Visit" 
+                        ? 'border-blue-500 bg-blue-100 transform scale-105 shadow-lg' 
+                        : 'border-blue-200 bg-blue-50 hover:border-blue-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+                          <CalendarDaysIcon className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-gray-900">Clinic Visit</p>
+                          <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-gray-900">Clinic Visit</p>
-                        <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
-                      </div>
+                      {selectedBookingType === "Clinic Visit" && (
+                        <div className="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
+                          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="p-4 border-2 border-gray-200 rounded-xl hover:border-blue-400 transition-colors cursor-pointer">
-                    <div className="flex items-center space-x-3">
-                      <div className="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center">
-                        <ClockIcon className="w-5 h-5 text-white" />
+                  <div 
+                    onClick={() => handleBookingSelection("Video Call")}
+                    className={`p-4 border-2 rounded-xl cursor-pointer transition-all duration-300 ${
+                      selectedBookingType === "Video Call" 
+                        ? 'border-green-500 bg-green-100 transform scale-105 shadow-lg' 
+                        : 'border-gray-200 hover:border-green-400'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center space-x-3">
+                        <div className="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center">
+                          <ClockIcon className="w-5 h-5 text-white" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-gray-900">Video Call</p>
+                          <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-gray-900">Video Call</p>
-                        <p className="text-sm text-gray-600">Starting from PKR 2,000</p>
-                      </div>
+                      {selectedBookingType === "Video Call" && (
+                        <div className="w-6 h-6 bg-green-600 rounded-full flex items-center justify-center">
+                          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -133,8 +199,16 @@ const BookingHero = () => {
                   </div> */}
                 </div>
 
-                <button className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors">
-                  Continue Booking
+                <button 
+                  onClick={handleContinueBooking}
+                  className={`w-full font-semibold py-3 px-6 rounded-xl transition-all duration-300 ${
+                    selectedBookingType 
+                      ? 'bg-blue-600 hover:bg-blue-700 text-white transform hover:scale-105 shadow-lg' 
+                      : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                  }`}
+                  disabled={!selectedBookingType}
+                >
+                  {selectedBookingType ? `Continue with ${selectedBookingType}` : 'Select an option to continue'}
                 </button>
               </div>
             </div>

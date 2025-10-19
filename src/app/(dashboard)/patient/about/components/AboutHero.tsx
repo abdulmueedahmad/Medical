@@ -1,11 +1,18 @@
 'use client';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
 
 const AboutHero = () => {
+  const router = useRouter();
+
   const handleContactUs = () => {
     const phoneNumber = "+923356372826"; // WhatsApp phone number
     const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
     window.open(whatsappUrl, '_blank');
+  };
+
+  const handleOurServices = () => {
+    router.push('/#services');
   };
 
   return (
@@ -38,7 +45,10 @@ const AboutHero = () => {
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">
-              <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg">
+              <button 
+                onClick={handleOurServices}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors shadow-lg"
+              >
                 Our Services
               </button>
               <button 

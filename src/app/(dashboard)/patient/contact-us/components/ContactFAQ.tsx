@@ -187,7 +187,9 @@ const ContactFAQ = () => {
               <span>Contact Us Now</span>
             </a>
             <a
-              href="mailto:drnhm920@gmail.com"
+              href="https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center space-x-2 bg-white/20 hover:bg-white/30 text-white font-semibold py-3 px-6 rounded-xl transition-colors backdrop-blur-sm border border-white/20"
             >
               <span>Send Email</span>

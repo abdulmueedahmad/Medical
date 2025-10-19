@@ -21,6 +21,7 @@ interface Service {
 const Services = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedProcedure, setSelectedProcedure] = useState<string>('');
 
   // Close modal on Escape key
   useEffect(() => {
@@ -49,6 +50,7 @@ const Services = () => {
   const closeModal = () => {
     setIsModalOpen(false);
     setSelectedService(null);
+    setSelectedProcedure('');
   };
 
   const openWhatsApp = (message: string) => {
@@ -59,6 +61,21 @@ const Services = () => {
 
   const handleEarConditionContact = (buttonType: 'consultation' | 'contact') => {
     const message = "Can I get more information about the ear conditions?";
+    openWhatsApp(message);
+  };
+
+  const handleSurgicalProcedureContact = (buttonType: 'consultation' | 'contact') => {
+    if (!selectedProcedure) {
+      alert('Please select a surgical procedure first.');
+      return;
+    }
+    
+    const message = `I would like to schedule a consultation for: ${selectedProcedure}`;
+    openWhatsApp(message);
+  };
+
+  const handleGeneralServiceContact = (serviceName: string, buttonType: 'consultation' | 'contact') => {
+    const message = `I would like to schedule a consultation for: ${serviceName}`;
     openWhatsApp(message);
   };
 
@@ -245,7 +262,7 @@ const Services = () => {
   ];
 
   return (
-    <section className="py-20 bg-gradient-to-b from-white to-slate-50">
+    <section id="services" className="py-20 bg-gradient-to-b from-white to-slate-50">
       <div className="max-w-7xl mx-auto px-6">
         {/* Section Header */}
         <div className="text-center mb-16">
@@ -341,6 +358,25 @@ const Services = () => {
                     <p className="text-slate-600 mb-4">
                       Dr Sharif Shahid Endoscopic ENT Head & Neck Surgery Clinic, Multan
                     </p>
+                    
+                    {/* Procedure Selection Dropdown */}
+                    <div className="mb-6">
+                      <label className="block text-sm font-medium text-slate-700 mb-2">
+                        Select a procedure for consultation:
+                      </label>
+                      <select
+                        value={selectedProcedure}
+                        onChange={(e) => setSelectedProcedure(e.target.value)}
+                        className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-white"
+                      >
+                        <option value="">Choose a surgical procedure...</option>
+                        {selectedService.surgicalProcedures?.map((procedure, index) => (
+                          <option key={index} value={procedure.name}>
+                            {procedure.name} - {procedure.priceRange}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -415,17 +451,31 @@ const Services = () => {
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <button 
-                    onClick={() => selectedService?.title === "Ear Conditions" ? handleEarConditionContact('consultation') : undefined}
+                    onClick={() => {
+                      if (selectedService?.title === "Ear Conditions") {
+                        handleEarConditionContact('consultation');
+                      } else if (selectedService?.title === "Surgical Consultations (Procedures)") {
+                        handleSurgicalProcedureContact('consultation');
+                      } else if (selectedService?.title) {
+                        handleGeneralServiceContact(selectedService.title, 'consultation');
+                      }
+                    }}
                     className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors"
                   >
                     Schedule Consultation
                   </button>
-                  <button 
-                    onClick={() => selectedService?.title === "Ear Conditions" ? handleEarConditionContact('contact') : undefined}
+                  {/* <button 
+                    onClick={() => {
+                      if (selectedService?.title === "Ear Conditions") {
+                        handleEarConditionContact('contact');
+                      } else if (selectedService?.title === "Surgical Consultations (Procedures)") {
+                        handleSurgicalProcedureContact('contact');
+                      }
+                    }}
                     className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-3 px-6 rounded-lg border border-blue-200 transition-colors"
                   >
                     Contact Us Now
-                  </button>
+                  </button> */}
                 </div>
               </div>
             </div>

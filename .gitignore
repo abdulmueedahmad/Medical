@@ -2,6 +2,9 @@
 
 # dependencies
 /node_modules
+/yarn.lock
+/yarn-error.log
+/_netlify.toml
 /.pnp
 .pnp.*
 .yarn/*

@@ -9,6 +9,12 @@ import {
   StarIcon,
   UserGroupIcon
 } from '@heroicons/react/24/outline';
+const handleContactUs = () => {
+  const phoneNumber = "+923356372826"; // WhatsApp phone number
+  const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
+  window.open(whatsappUrl, '_blank');
+};
+
 
 const WhyBookWithUs = () => {
   const benefits = [
@@ -157,12 +163,15 @@ const WhyBookWithUs = () => {
             Book your appointment today and experience the difference.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors">
+            <button
+              onClick={handleContactUs}
+              className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors"
+            >
               Book Appointment Now
             </button>
-            <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors">
+            {/* <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors">
               Call: 0335 6372826
-            </button>
+            </button> */}
           </div>
         </div>
       </div>

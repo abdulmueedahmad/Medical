@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useState } from 'react';
-import { 
-  UserIcon,
-  PhoneIcon,
-  EnvelopeIcon,
+import {
   CalendarDaysIcon,
-  ClockIcon,
-  MapPinIcon,
   DocumentTextIcon,
-  UserGroupIcon
+  EnvelopeIcon,
+  MapPinIcon,
+  PhoneIcon,
+  UserIcon,
 } from '@heroicons/react/24/outline';
+import React, { useState } from 'react';
 
 const AppointmentForm = () => {
   const [formData, setFormData] = useState({
@@ -28,20 +26,21 @@ const AppointmentForm = () => {
   });
 
   const timeSlots = [
-    '09:00 AM', '09:30 AM', '10:00 AM', '10:30 AM', '11:00 AM', '11:30 AM',
-    '12:00 PM', '12:30 PM', '02:00 PM', '02:30 PM', '03:00 PM', '03:30 PM',
-    '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM', '06:00 PM', '06:30 PM'
+    '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM', 
+    '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM', '09:00 PM'
   ];
 
-  const doctors = [
-    { id: 'dr-ahmed', name: 'Dr. Ahmed Hassan', specialty: 'General Medicine' },
-    { id: 'dr-fatima', name: 'Dr. Fatima Khan', specialty: 'Internal Medicine' },
-    { id: 'dr-ali', name: 'Dr. Ali Raza', specialty: 'Cardiology' },
-    { id: 'dr-sara', name: 'Dr. Sara Malik', specialty: 'Pediatrics' },
-    { id: 'dr-omar', name: 'Dr. Omar Sheikh', specialty: 'Dermatology' }
-  ];
+  // const doctors = [
+  //   { id: 'dr-ahmed', name: 'Dr. Ahmed Hassan', specialty: 'General Medicine' },
+  //   { id: 'dr-fatima', name: 'Dr. Fatima Khan', specialty: 'Internal Medicine' },
+  //   { id: 'dr-ali', name: 'Dr. Ali Raza', specialty: 'Cardiology' },
+  //   { id: 'dr-sara', name: 'Dr. Sara Malik', specialty: 'Pediatrics' },
+  //   { id: 'dr-omar', name: 'Dr. Omar Sheikh', specialty: 'Dermatology' }
+  // ];
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
+  ) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
@@ -51,8 +50,37 @@ const AppointmentForm = () => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Handle form submission
-    console.log('Appointment booking data:', formData);
+
+    // Construct WhatsApp message
+    const message = `
+📅 *New Appointment Request*
+
+👤 *Name:* ${formData.firstName} ${formData.lastName}
+📧 *Email:* ${formData.email}
+📞 *Phone:* ${formData.phone}
+🏠 *Address:* ${formData.address}, ${formData.city}
+
+🗓️ *Preferred Date:* ${formData.preferredDate}
+⏰ *Preferred Time:* ${formData.preferredTime}
+👩‍⚕️ *Doctor:* ${formData.doctor ? formData.doctor : 'Any available doctor'}
+
+🚨 *Urgency:* ${formData.urgency}
+📝 *Symptoms:* ${formData.symptoms || 'N/A'}
+
+Sent from the appointment booking form 🏥
+`;
+
+    // Encode the message for URL
+    const encodedMessage = encodeURIComponent(message);
+
+    // Clinic WhatsApp number (without + or 0)
+    const phoneNumber = "923072027492";
+
+    // Construct WhatsApp URL
+    const whatsappURL = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
+
+    // Redirect user to WhatsApp
+    window.open(whatsappURL, "_blank");
   };
 
   return (
@@ -225,7 +253,7 @@ const AppointmentForm = () => {
                   ))}
                 </select>
               </div>
-              <div className="md:col-span-2">
+              {/* <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Preferred Doctor
                 </label>
@@ -237,12 +265,12 @@ const AppointmentForm = () => {
                 >
                   <option value="">Any available doctor</option>
                   {doctors.map((doctor) => (
-                    <option key={doctor.id} value={doctor.id}>
+                    <option key={doctor.id} value={`${doctor.name} - ${doctor.specialty}`}>
                       {doctor.name} - {doctor.specialty}
                     </option>
                   ))}
                 </select>
-              </div>
+              </div> */}
             </div>
           </div>
 
@@ -315,7 +343,7 @@ const AppointmentForm = () => {
               Book Appointment
             </button>
             <p className="text-sm text-gray-600 mt-4">
-              You will receive a confirmation call within 30 minutes
+              You will be redirected to WhatsApp for confirmation
             </p>
           </div>
         </form>

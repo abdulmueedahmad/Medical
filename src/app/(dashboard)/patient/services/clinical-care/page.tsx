@@ -197,12 +197,12 @@ const ComprehensiveClinicalCarePage = () => {
             >
               Schedule Consultation
             </button>
-            <button 
+            {/* <button 
               onClick={handleContactUs}
               className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-green-600 transition-colors"
             >
               Call Now: 0335 6372826
-            </button>
+            </button> */}
           </div>
         </div>
       </section>

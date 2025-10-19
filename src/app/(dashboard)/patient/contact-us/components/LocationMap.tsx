@@ -5,7 +5,6 @@ import {
   BuildingOfficeIcon,
   ClockIcon,
   MapPinIcon,
-  PhoneIcon,
   TruckIcon
 } from '@heroicons/react/24/outline';
 
@@ -46,46 +45,26 @@ const LocationMap = () => {
             Visit Our Location
           </h2>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto">
-            Find us easily in the heart of Multan. Our healthcare center is 
+            Find us easily in the heart of Multan. Our healthcare center is
             conveniently located with easy access and ample parking.
           </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Map Placeholder */}
+          {/* Interactive Google Map */}
           <div className="relative">
-            <div className="bg-gradient-to-br from-blue-100 to-cyan-100 rounded-2xl h-96 flex items-center justify-center border border-blue-200">
-              <div className="text-center">
-                <div className="w-20 h-20 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                  <MapPinIcon className="w-10 h-10 text-white" />
-                </div>
-                <h3 className="text-xl font-bold text-gray-900 mb-2">
-                  Interactive Map
-                </h3>
-                <p className="text-gray-600 mb-4">
-                  Health at Home Medical Center<br />
-                  Multan, Pakistan
-                </p>
-                <button className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-xl transition-colors">
-                  Get Directions
-                </button>
-              </div>
+            <div className="rounded-2xl overflow-hidden h-96 border border-gray-200 shadow-lg">
+              <iframe
+                src="https://maps.google.com/maps?q=30.2032938,71.446558&z=17&output=embed"
+                width="100%"
+                height="100%"
+                style={{ border: 0 }}
+                allowFullScreen
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                title="Health at Home Medical Center Location - Multan, Pakistan"
+              ></iframe>
             </div>
-            
-            {/* Map overlay with address */}
-            {/* <div className="absolute bottom-4 left-4 right-4 bg-white/95 backdrop-blur-sm rounded-xl p-4 border border-white/20">
-              <div className="flex items-start space-x-3">
-                <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center flex-shrink-0">
-                  <MapPinIcon className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <h4 className="font-semibold text-gray-900">Health at Home</h4>
-                  <p className="text-gray-600 text-sm">
-                    Main Healthcare Center, Multan, Pakistan
-                  </p>
-                </div>
-              </div>
-            </div> */}
           </div>
 
           {/* Location Details */}
@@ -98,7 +77,7 @@ const LocationMap = () => {
                 </div>
                 <h3 className="text-xl font-bold text-gray-900">Our Address</h3>
               </div>
-              
+
               <div className="space-y-3">
                 <p className="text-gray-800 font-medium">
                   Health at Home Medical Center
@@ -107,10 +86,15 @@ const LocationMap = () => {
                   Main Healthcare Facility<br />
                   Multan, Punjab, Pakistan
                 </p>
-                <div className="flex items-center space-x-2 text-blue-600">
+                <a
+                  href="https://g.page/r/CfogwzEoj55oEBM"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center space-x-2 text-blue-600 hover:text-blue-700 transition-colors"
+                >
                   <MapPinIcon className="w-4 h-4" />
                   <span className="text-sm font-medium">View on Google Maps</span>
-                </div>
+                </a>
               </div>
             </div>
 
@@ -156,21 +140,6 @@ const LocationMap = () => {
                   </div>
                 ))}
               </div>
-            </div>
-
-            {/* Contact for Directions */}
-            <div className="bg-gradient-to-r from-blue-600 to-cyan-600 rounded-2xl p-6 text-white">
-              <h3 className="text-lg font-bold mb-2">Need Help Finding Us?</h3>
-              <p className="text-blue-100 mb-4 text-sm">
-                Contact Us and we'll provide detailed directions to our location.
-              </p>
-              <a
-                href="tel:03356372826"
-                className="inline-flex items-center space-x-2 bg-white/20 hover:bg-white/30 text-white font-semibold py-2 px-4 rounded-lg transition-colors backdrop-blur-sm border border-white/20"
-              >
-                <PhoneIcon className="w-4 h-4" />
-                <span>Call for Directions</span>
-              </a>
             </div>
           </div>
         </div>

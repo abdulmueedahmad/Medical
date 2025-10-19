@@ -17,32 +17,36 @@ const ContactInfo = () => {
       title: "Phone Number",
       primary: "0335 6372826",
       secondary: "24/7 Emergency Line",
-      action: "tel:03356372826",
-      color: "blue"
+      action: "https://wa.me/923356372826",
+      color: "blue",
+      isExternal: true
     },
     {
       icon: EnvelopeIcon,
       title: "Email Address",
       primary: "drnhm920@gmail.com",
       secondary: "Response within 2 hours",
-      action: "mailto:drnhm920@gmail.com",
-      color: "green"
+      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
+      color: "green",
+      isExternal: true
     },
     {
       icon: MapPinIcon,
       title: "Location",
       primary: "Multan, Pakistan",
       secondary: "Main Healthcare Center",
-      action: "#",
-      color: "purple"
+      action: "https://g.page/r/CfogwzEoj55oEBM",
+      color: "purple",
+      isExternal: true
     },
     {
       icon: ClockIcon,
       title: "Working Hours",
       primary: "24/7 Available",
       secondary: "Always here for you",
-      action: "#",
-      color: "orange"
+      action: null,
+      color: "orange",
+      isExternal: false
     }
   ];
 
@@ -91,12 +95,22 @@ const ContactInfo = () => {
 
       {/* Contact Details */}
       <div className="space-y-4">
-        {contactDetails.map((contact, index) => (
-          <a
-            key={index}
-            href={contact.action}
-            className="block bg-white rounded-xl p-6 border border-gray-200 hover:border-blue-300 hover:shadow-md transition-all duration-300 group"
-          >
+        {contactDetails.map((contact, index) => {
+          const CardWrapper = contact.action ? 'a' : 'div';
+          const cardProps = contact.action ? {
+            href: contact.action,
+            target: contact.isExternal ? '_blank' : undefined,
+            rel: contact.isExternal ? 'noopener noreferrer' : undefined
+          } : {};
+          
+          return (
+            <CardWrapper
+              key={index}
+              {...cardProps}
+              className={`block bg-white rounded-xl p-6 border border-gray-200 hover:border-blue-300 hover:shadow-md transition-all duration-300 group ${
+                contact.action ? 'cursor-pointer hover:scale-[1.02]' : ''
+              }`}
+            >
             <div className="flex items-start space-x-4">
               <div className={`w-12 h-12 bg-${contact.color}-100 rounded-xl flex items-center justify-center group-hover:bg-${contact.color}-200 transition-colors`}>
                 <contact.icon className={`w-6 h-6 text-${contact.color}-600`} />
@@ -113,8 +127,9 @@ const ContactInfo = () => {
                 </p>
               </div>
             </div>
-          </a>
-        ))}
+            </CardWrapper>
+          );
+        })}
       </div>
 
       {/* Office Hours */}

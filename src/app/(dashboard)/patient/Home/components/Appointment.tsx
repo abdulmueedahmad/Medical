@@ -88,7 +88,7 @@ const Appointment = () => {
                   </div>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Access to experienced specialists across various medical fields. Get expert opinions and specialized treatment plans tailored to your specific health needs.
+                  Access to experienced ENT specialists providing expert diagnosis and personalized treatment for ear, nose, and throat conditions. Receive professional care and tailored solutions for your specific ENT health needs.
                 </p>
               </div>
 
@@ -101,12 +101,12 @@ const Appointment = () => {
                     </svg>
                   </div>
                   <div>
-                    <h4 className="font-semibold text-gray-900">Lab Tests & Diagnostics</h4>
+                    <h4 className="font-semibold text-gray-900">ENT Diagnostics & Testing</h4>
                     <p className="text-sm text-green-600 font-medium">Accurate Results</p>
                   </div>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Comprehensive laboratory testing and diagnostic services with fast, reliable results. From blood work to imaging studies, we provide the insights needed for proper diagnosis.
+                  Comprehensive diagnostic services for ear, nose, and throat conditions — including hearing tests, sinus imaging, endoscopy, and allergy assessments — ensuring accurate diagnosis and effective treatment planning.
                 </p>
               </div>
 
@@ -124,7 +124,7 @@ const Appointment = () => {
                   </div>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Regular health screenings, vaccinations, and wellness checkups to prevent illness and maintain optimal health. Early detection saves lives.
+                 Comprehensive ENT screenings and checkups to detect ear, nose, and throat issues early. Prevent infections, hearing loss, and sinus complications with regular evaluations — because early care ensures lasting wellness.
                 </p>
               </div>
 

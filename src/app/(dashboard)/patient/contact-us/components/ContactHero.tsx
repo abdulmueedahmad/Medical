@@ -1,12 +1,12 @@
 "use client";
 
 import {
-    ChatBubbleLeftRightIcon,
-    ClockIcon,
-    EnvelopeIcon,
-    HeartIcon,
-    MapPinIcon,
-    PhoneIcon
+  ChatBubbleLeftRightIcon,
+  ClockIcon,
+  EnvelopeIcon,
+  HeartIcon,
+  MapPinIcon,
+  PhoneIcon
 } from '@heroicons/react/24/outline';
 
 const ContactHero = () => {
@@ -16,28 +16,36 @@ const ContactHero = () => {
       title: "Contact Us",
       info: "0335 6372826",
       description: "24/7 Emergency Line",
-      color: "blue"
+      color: "blue",
+      action: "https://wa.me/923356372826",
+      isExternal: true
     },
     {
       icon: EnvelopeIcon,
       title: "Email Us",
       info: "drnhm920@gmail.com",
       description: "Response within 2 hours",
-      color: "green"
+      color: "green",
+      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
+      isExternal: true
     },
     {
       icon: MapPinIcon,
       title: "Visit Us",
       info: "Multan, Pakistan",
       description: "Main Healthcare Center",
-      color: "purple"
+      color: "purple",
+      action: "https://g.page/r/CfogwzEoj55oEBM",
+      isExternal: true
     },
     {
       icon: ClockIcon,
       title: "Working Hours",
-      info: "24/7 Available",
-      description: "Always here for you",
-      color: "orange"
+      info: "Mon-Sat: 4:00 PM - 9:00 PM",
+      // description: "Always here for you",
+      color: "orange",
+      action: null,
+      isExternal: false
     }
   ];
 
@@ -76,11 +84,22 @@ const ContactHero = () => {
 
         {/* Quick Contact Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {quickContacts.map((contact, index) => (
-            <div 
-              key={index}
-              className="bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300 group"
-            >
+          {quickContacts.map((contact, index) => {
+            const CardWrapper = contact.action ? 'a' : 'div';
+            const cardProps = contact.action ? {
+              href: contact.action,
+              target: contact.isExternal ? '_blank' : undefined,
+              rel: contact.isExternal ? 'noopener noreferrer' : undefined
+            } : {};
+            
+            return (
+              <CardWrapper 
+                key={index}
+                {...cardProps}
+                className={`bg-white/10 backdrop-blur-sm rounded-2xl p-6 border border-white/20 hover:bg-white/20 transition-all duration-300 group ${
+                  contact.action ? 'cursor-pointer hover:scale-105' : ''
+                }`}
+              >
               <div className={`w-12 h-12 bg-${contact.color}-500/20 rounded-xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform duration-300`}>
                 <contact.icon className={`w-6 h-6 text-${contact.color}-300`} />
               </div>
@@ -96,8 +115,9 @@ const ContactHero = () => {
               <p className="text-blue-200 text-sm">
                 {contact.description}
               </p>
-            </div>
-          ))}
+            </CardWrapper>
+            );
+          })}
         </div>
 
         {/* Emergency Notice */}
