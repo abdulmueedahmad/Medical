@@ -220,7 +220,7 @@ const Services = () => {
       buttonColor: "bg-purple-500 hover:bg-purple-600",
       emoji: "💻",
       issues: [
-        "Remote Health Concerns - Need for medical advice from home",
+        "Remote Health Concerns - Need for medical advice from ENT specialists",
         "Follow-up Consultations - Post-treatment monitoring and care",
         "Medication Management - Prescription reviews and adjustments",
         "Health Screening - Preventive care and health assessments",

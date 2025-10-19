@@ -1,4 +1,3 @@
-import React from 'react';
 import Image from 'next/image';
 
 const TeamSection = () => {
@@ -6,19 +5,19 @@ const TeamSection = () => {
     {
       name: "Dr. Sarah Ahmed",
       role: "Co-Founder & Chief Medical Officer",
-      specialization: "Internal Medicine & Geriatrics",
+      specialization: "ENT",
       experience: "15+ years",
-      description: "Leading expert in home healthcare with extensive experience in geriatric care and chronic disease management.",
+      description: "Leading expert in ENT healthcare with extensive experience in geriatric care and chronic disease management.",
       image: "/assets/doctor.jpg", // Using existing image
-      credentials: ["MBBS", "FCPS Internal Medicine", "Geriatrics Specialist"],
-      achievements: ["Founded Health at Home", "Published 20+ research papers", "Healthcare Excellence Award 2023"]
+      credentials: ["MBBS", "FCPS ENT"],
+      achievements: ["Founded Dr.Shrif’s ENT Clinic", "Published 20+ research papers", "Healthcare Excellence Award 2023"]
     },
     {
       name: "Dr. Muhammad Hassan",
       role: "Co-Founder & Medical Director",
       specialization: "ENT & Emergency Medicine",
       experience: "12+ years",
-      description: "Specialist in ENT disorders and emergency medical care, pioneering home-based specialized treatments.",
+      description: "Specialist in ENT disorders and emergency medical care, pioneering ENT-based specialized treatments.",
       image: "/assets/doctor.jpg", // Using existing image
       credentials: ["MBBS", "FCPS ENT", "Emergency Medicine Certified"],
       achievements: ["ENT Innovation Award", "Emergency Care Excellence", "Community Health Leader"]
@@ -36,11 +35,11 @@ const TeamSection = () => {
     {
       name: "Nurse Aisha Malik",
       role: "Head of Nursing Services",
-      specialization: "Critical Care & Home Nursing",
+      specialization: "Critical Care & ENT Surgeon",
       experience: "8+ years",
-      description: "Experienced nursing professional leading our home care team with expertise in critical and post-operative care.",
+      description: "Experienced ENT Surgeon professional leading our ENT care team with expertise in critical and post-operative care.",
       image: "/assets/doctor.jpg", // Using existing image
-      credentials: ["BSN", "Critical Care Certified", "Home Health Specialist"],
+      credentials: ["BSN", "Critical Care Certified", "ENT Surgeon"],
       achievements: ["Nursing Excellence Award", "Patient Care Champion", "Team Leadership Recognition"]
     }
   ];

@@ -31,10 +31,8 @@ const LocationMap = () => {
   ];
 
   const landmarks = [
-    "Near Multan General Hospital",
-    "Opposite City Park",
-    "Close to Main Shopping Center",
-    "Adjacent to Pharmacy Plus"
+    "Near Multan Nishtar Hospital",
+    "Close to Multan MRI"
   ];
 
   return (
@@ -62,7 +60,7 @@ const LocationMap = () => {
                 allowFullScreen
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                title="Health at Home Medical Center Location - Multan, Pakistan"
+                title="Dr.Shrif’s ENT Clinic Location - Multan, Pakistan"
               ></iframe>
             </div>
           </div>
@@ -80,7 +78,7 @@ const LocationMap = () => {
 
               <div className="space-y-3">
                 <p className="text-gray-800 font-medium">
-                  Health at Home Medical Center
+                  Dr.Shrif’s ENT Clinic
                 </p>
                 <p className="text-gray-600">
                   Main Healthcare Facility<br />

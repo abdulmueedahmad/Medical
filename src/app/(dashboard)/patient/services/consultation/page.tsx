@@ -90,7 +90,7 @@ const MedicalConsultationPage = () => {
                 </div>
               </div>
               <p className="text-lg text-gray-600 mb-8 leading-relaxed">
-                Connect with our qualified healthcare professionals from the comfort of your home. 
+                Connect with our qualified healthcare professionals for your comfort. 
                 Get expert medical advice through secure video calls and phone consultations available Mon-Sat, 4 PM - 8 PM.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">

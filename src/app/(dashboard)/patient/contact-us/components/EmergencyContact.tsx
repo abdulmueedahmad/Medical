@@ -232,22 +232,6 @@ const EmergencyContact = () => {
             </div>
           </div>
         </div>
-
-        {/* Important Notice */}
-        <div className="mt-12 bg-yellow-50 border border-yellow-200 rounded-2xl p-6">
-          <div className="flex items-start space-x-4">
-            <ExclamationTriangleIcon className="w-8 h-8 text-yellow-600 flex-shrink-0 mt-1" />
-            <div>
-              <h4 className="text-lg font-bold text-yellow-800 mb-2">Important Notice</h4>
-              <p className="text-yellow-700">
-                For life-threatening emergencies, call our emergency hotline immediately.
-                Do not use the contact form for urgent medical situations. Our emergency
-                medical team is trained to handle all types of medical crises and will
-                provide immediate assistance or dispatch our mobile emergency unit to your location.
-              </p>
-            </div>
-          </div>
-        </div>
       </div>
     </section>
   );

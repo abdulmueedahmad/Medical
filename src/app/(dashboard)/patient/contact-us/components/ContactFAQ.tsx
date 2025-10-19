@@ -22,15 +22,12 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What are your operating hours?",
-          answer: "We operate 24/7 for emergency services. Our regular consultation hours are Monday-Friday 8 AM to 10 PM, Saturday 9 AM to 8 PM, and Sunday 10 AM to 6 PM. Emergency services are always available."
+          answer: "We operate 24/7 for emergency services. Our regular consultation hours are Monday-Friday 4 PM to 9 PM, Saturday 4 PM to 6 PM. Emergency services are always available."
         },
-        {
-          question: "How quickly can you respond to emergency calls?",
-          answer: "Our emergency response team typically arrives within 5-10 minutes for critical emergencies in Multan city. For surrounding areas, response time may be 15-20 minutes depending on location."
-        },
+        
         {
           question: "Do you provide services outside of Multan?",
-          answer: "Yes, we provide home healthcare services within a 50km radius of Multan. Additional travel charges may apply for locations beyond 25km from our main center."
+          answer: "Currently, our clinic visit services are available within Multan city limits. However, video consultations are available nationwide."
         }
       ]
     },
@@ -66,10 +63,6 @@ const ContactFAQ = () => {
           question: "What are your consultation fees?",
           answer: "Clinic visit consultations range from PKR 2000-2500 depending on the type of service. Video consultations start from PKR 2,000. Emergency services have separate pricing based on urgency and complexity."
         },
-        // {
-        //   question: "Do you accept insurance?",
-        //   answer: "We work with major insurance providers in Pakistan. Please contact us with your insurance details to verify coverage and benefits."
-        // }
       ]
     },
     {
@@ -81,10 +74,6 @@ const ContactFAQ = () => {
           question: "What constitutes a medical emergency?",
           answer: "ENT emergencies include sudden hearing loss, severe ear pain, persistent nosebleeds, throat swelling or breathing difficulty, foreign objects in the ear or nose, and severe allergic reactions affecting the airways."
         },
-        // {
-        //   question: "Do you have ambulance services?",
-        //   answer: "Yes, we have mobile emergency units equipped with advanced life support equipment. Our ambulances are staffed with trained paramedics and can transport patients to hospitals if needed."
-        // },
         {
           question: "What should I do while waiting for emergency help?",
           answer: "Stay calm, follow the instructions given by our emergency dispatcher, ensure the patient is in a safe position, and keep the airway clear. Do not move the patient unless absolutely necessary."

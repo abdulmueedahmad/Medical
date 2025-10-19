@@ -72,7 +72,7 @@ const ContactHero = () => {
           <p className="text-xl text-blue-100 max-w-3xl mx-auto mb-8">
             We're here to provide you with exceptional healthcare services. 
             Reach out to us anytime for medical consultations, emergency care, 
-            or general inquiries about our home healthcare services.
+            or general inquiries about our ENT healthcare services.
           </p>
           
           <div className="flex items-center justify-center space-x-2 text-blue-100">

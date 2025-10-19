@@ -41,7 +41,7 @@ const Footer = () => {
 
             {/* Description */}
             <p className="text-gray-400 text-base leading-relaxed mb-8 max-w-md">
-              Pakistan's leading home nursing service, delivering dependable care and high-quality healthcare to families nationwide.
+             Pakistan’s leading ENT care provider, delivering expert diagnosis, advanced treatments, and compassionate ear, nose, and throat care to patients across the nation.
             </p>
 
             {/* Phone Card */}
@@ -131,7 +131,7 @@ const Footer = () => {
             {/* Copyright */}
             <div className="text-center md:text-left">
               <p className="text-gray-400 text-sm font-medium">
-                © {new Date().getFullYear()} Health at Home. All rights reserved.
+                © {new Date().getFullYear()} Dr.Shrif’s ENT Clinic: All rights reserved.
               </p>
               <p className="text-gray-500 text-xs mt-2 flex items-center justify-center md:justify-start">
                 <span className="mr-1">Designed with</span>

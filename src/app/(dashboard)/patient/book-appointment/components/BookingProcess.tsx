@@ -11,7 +11,7 @@ const BookingProcess = () => {
     {
       step: "01",
       title: "Choose Service",
-      description: "Select from home visits, video consultations, or clinic appointments based on your needs.",
+      description: "Select from video consultations, or clinic appointments based on your needs.",
       icon: CalendarDaysIcon,
       color: "blue"
     },

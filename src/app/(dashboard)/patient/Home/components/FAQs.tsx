@@ -11,8 +11,8 @@ const FAQs = () => {
       answer: "The clinic offers a wide range of medical and personal care services for seniors, including regular checkups, physiotherapy, teleconsultations, and diagnostic lab tests.\n\nProviding quality senior care is deeply valued in our society, as it helps families fulfill their responsibilities toward their elders while managing daily life and work. This approach reflects our commitment to respect and compassion for the elderly, allowing seniors to maintain their dignity, independence, and comfort in a trusted clinical environment."
     },
     {
-      question: "What makes us different from other home care agencies in Pakistan?",
-      answer: "Health At Home holds its nurses and attendants to the highest levels of dependability and trust. Our staff is comprised of skilled individuals that have undergone trainings of international standards. We prioritise our clients' well-being and safety, ensuring that our carers not only have medical knowledge but also demonstrate empathy and dependability in their care. We are committed to offering dependable and trustworthy nursing and attendant services to provide your peace of mind."
+      question: "What makes us different from other ENT care agencies in Pakistan?",
+      answer: "At Dr.Shrif’s ENT Clinic, excellence in care begins with listening — truly listening to your concerns. My approach combines advanced diagnostics with compassionate communication to deliver solutions that last. Whether it’s ear infections, nasal allergies, or voice disorders, I aim to provide treatments that restore balance, clarity, and control — helping you get back to living life at your best."
     },
     {
       question: "Do you offer emergency services?",
@@ -20,7 +20,7 @@ const FAQs = () => {
     },
     {
       question: "What are the common clinic services?",
-      answer: "Clinic services are tailored to meet individual patient needs, typically including consultations, diagnosis, treatment, and follow-up care. Additional services such as physiotherapy, wound management, and IV therapy are also available to support recovery and overall well-being.\n\nThese services help patients maintain their health, independence, and comfort under professional medical supervision — especially beneficial for those managing chronic conditions or recovering from illness or surgery."
+      answer: "Clinic services are designed to provide comprehensive ENT care tailored to each patient’s unique needs. This includes detailed consultations, advanced diagnostic evaluations, personalized treatment plans, and ongoing follow-up care for lasting results. Additional services such as endoscopic ear and nasal examinations, hearing assessments, allergy testing, and minor ENT procedures are available to ensure precise diagnosis and effective management of conditions."
     },
     {
       question: "Are the clinic’s medical services reliable and trustworthy?",

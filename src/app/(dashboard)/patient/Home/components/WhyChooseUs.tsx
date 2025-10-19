@@ -69,7 +69,7 @@ const WhyChooseUs = () => {
             <div className="rounded-lg overflow-hidden">
               <Image 
                 src="/assets/Choose us.png" 
-                alt="Why choose Health at Home - Healthcare professional with senior patient"
+                alt="Why choose Dr.Shrif’s ENT Clinic - Healthcare professional with senior patient"
                 width={600}
                 height={400}
                 className="w-full h-auto object-cover"

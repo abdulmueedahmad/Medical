@@ -88,8 +88,7 @@ const BookingHero = () => {
             
             <p className="text-lg text-gray-600 mb-8 leading-relaxed max-w-lg">
               Schedule your healthcare appointment with our qualified professionals. 
-              Choose from home visits, video consultations, or clinic appointments 
-              at your convenience.
+              Choose video consultations, or clinic appointments at your convenience.
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4 mb-12">

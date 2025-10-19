@@ -28,15 +28,15 @@ const OurStory = () => {
               </p>
 
               <p>
-                Founded in 2024 by Dr. Muhammad Sharif Shahid, a dedicated and experienced physician, the clinic was established with a clear 
+                Founded in 2024 by Dr. Muhammad Sharif Shahid, a dedicated and experienced physician, the clinic was established with a clear
                 vision — to create a more patient-centered approach to healthcare.Dr.Sharif aimed to make medical care more accessible,
-                personal, and compassionate, ensuring that every patient receives the attention and treatment they deserve in a comfortable clinical 
+                personal, and compassionate, ensuring that every patient receives the attention and treatment they deserve in a comfortable clinical
                 environment.
               </p>
 
               <p>
                 What started as a small clinic with just three healthcare providers has grown into
-                Multan's leading home healthcare service, serving thousands of families across the city
+                Multan's leading ENT healthcare service, serving thousands of families across the city
                 and surrounding areas.
               </p>
             </div>
@@ -73,8 +73,9 @@ const OurStory = () => {
                     <div className="text-sm text-blue-600 font-semibold mb-2">2013 - The Beginning</div>
                     <h3 className="font-bold text-gray-900 mb-2">Foundation & First Steps</h3>
                     <p className="text-gray-600 text-sm">
-                      Started with a vision to provide quality healthcare at home. Our first clinic
-                      opened with basic home visit services for elderly and mobility-impaired patients.
+                      Started with a vision to make quality ENT care accessible for everyone. 
+                      Our first clinic began by offering specialized treatments and consultations for 
+                      patients struggling with ear, nose, and throat conditions.
                     </p>
                   </div>
                 </div>
@@ -124,7 +125,7 @@ const OurStory = () => {
                     <div className="text-sm text-orange-600 font-semibold mb-2">2024 - Present</div>
                     <h3 className="font-bold text-gray-900 mb-2">Leading Healthcare Provider</h3>
                     <p className="text-gray-600 text-sm">
-                      Now serving 5000+ patients annually with comprehensive home healthcare services,
+                      Now serving 5000+ patients annually with comprehensive healthcare services,
                       emergency care, and preventive health programs across Multan.
                     </p>
                   </div>

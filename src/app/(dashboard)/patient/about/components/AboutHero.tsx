@@ -84,7 +84,7 @@ const AboutHero = () => {
                 <div className="relative h-[500px] rounded-2xl overflow-hidden">
                   <Image
                     src="/assets/doctor.jpg"
-                    alt="Professional healthcare team providing home medical services"
+                    alt="Professional healthcare team providing medical services"
                     fill
                     className="object-cover object-center"
                     priority

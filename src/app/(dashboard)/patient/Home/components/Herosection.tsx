@@ -20,7 +20,7 @@ const HeroSection = () => {
           {/* Left Content */}
           <div className="flex flex-col justify-center">
             <h1 className="text-5xl lg:text-6xl font-extrabold text-gray-900 leading-tight mb-6">
-              Ensuring Top Quality Home Care Services in Multan
+              Ensuring Top Quality ENT Care Services in Multan
             </h1>
             <p className="text-lg text-gray-600 mb-8 max-w-md leading-relaxed">
               Our compassionate and professional staff is here to take care of your loved ones
