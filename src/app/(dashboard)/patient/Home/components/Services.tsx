@@ -79,6 +79,11 @@ const Services = () => {
     openWhatsApp(message);
   };
 
+  const handleBookAppointment = () => {
+    const message = "I would like to book an appointment for an on-site checkup. Please let me know your available times.";
+    openWhatsApp(message);
+  };
+
   const servicesData: Service[] = [
     {
       title: "Surgical Consultations (Procedures)",
@@ -298,7 +303,13 @@ const Services = () => {
               
               {/* Button */}
               <button 
-                onClick={() => service.buttonText === 'Learn More' ? openModal(service) : null}
+                onClick={() => {
+                  if (service.buttonText === 'Learn More') {
+                    openModal(service);
+                  } else if (service.buttonText === 'Book Appointment') {
+                    handleBookAppointment();
+                  }
+                }}
                 className={`${service.buttonColor} text-white font-semibold py-3 px-6 rounded-xl transition-all duration-300 w-full group-hover:shadow-lg`}
               >
                 {service.buttonText}
