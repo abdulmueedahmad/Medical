@@ -27,11 +27,8 @@ const ContactForm = () => {
     'General Inquiry',
     'Appointment Booking',
     'Medical Consultation',
-    'Home Care Services',
-    'Emergency Services',
-    'Insurance & Billing',
     'Feedback & Complaints',
-    'Partnership Inquiry'
+    
   ];
 
   const priorities = [
