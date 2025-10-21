@@ -68,7 +68,7 @@ const WhyChooseUs = () => {
           <div className="relative">
             <div className="rounded-lg overflow-hidden">
               <Image 
-                src="/assets/Choose us.png" 
+                src="/assets/Choose us.jpg" 
                 alt="Why choose Dr.Shrif’s ENT Clinic - Healthcare professional with senior patient"
                 width={600}
                 height={400}
