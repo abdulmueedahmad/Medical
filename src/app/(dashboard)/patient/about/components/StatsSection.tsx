@@ -59,7 +59,7 @@ const StatsSection = () => {
       color: "orange"
     },
     {
-      number: "15+",
+      number: "10+",
       label: "Medical Surgeries",
       description: "Comprehensive range of Surgeries related to ENT are available",
       icon: (
@@ -70,7 +70,7 @@ const StatsSection = () => {
       color: "pink"
     },
     {
-      number: "98%",
+      number: "100%",
       label: "Patient Satisfaction",
       description: "Consistently high ratings from our patients and families",
       icon: (

@@ -66,7 +66,7 @@ const AboutHero = () => {
                 <div className="text-sm text-gray-600">Years Experience</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-green-600">5000+</div>
+                <div className="text-3xl font-bold text-green-600">15000+</div>
                 <div className="text-sm text-gray-600">Patients Served</div>
               </div>
               {/* <div className="text-center">

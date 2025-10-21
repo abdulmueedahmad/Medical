@@ -58,12 +58,12 @@ const WhyBookWithUs = () => {
 
   const stats = [
     {
-      number: "1000+",
+      number: "10000+",
       label: "Happy Patients",
       icon: UserGroupIcon
     },
     {
-      number: "98%",
+      number: "99.99%",
       label: "Satisfaction Rate",
       icon: StarIcon
     },
@@ -120,38 +120,6 @@ const WhyBookWithUs = () => {
           ))}
         </div>
 
-        {/* Testimonial Section */}
-        <div className="mt-20 bg-white rounded-3xl p-8 md:p-12 shadow-xl">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-            <div>
-              <div className="flex items-center space-x-1 mb-4">
-                {[...Array(5)].map((_, i) => (
-                  <StarIcon key={i} className="w-6 h-6 text-yellow-400 fill-current" />
-                ))}
-              </div>
-              <blockquote className="text-xl text-gray-700 italic mb-6">
-                "This clinic has been a blessing for our family. The doctor is professional,
-                compassionate, and always attentive to our needs.
-                I highly recommend their services to anyone seeking quality and reliable medical care."
-              </blockquote>
-              <div className="flex items-center space-x-4">
-                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
-                  <UserGroupIcon className="w-6 h-6 text-blue-600" />
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900">Fatima Ahmed</p>
-                  <p className="text-gray-600">Satisfied Patient</p>
-                </div>
-              </div>
-            </div>
-            <div className="text-center lg:text-right">
-              <div className="inline-flex items-center space-x-2 bg-green-100 text-green-800 px-6 py-3 rounded-full font-semibold">
-                <CheckBadgeIcon className="w-5 h-5" />
-                <span>Trusted by 500+ Families</span>
-              </div>
-            </div>
-          </div>
-        </div>
 
         {/* CTA Section */}
         <div className="text-center mt-16">

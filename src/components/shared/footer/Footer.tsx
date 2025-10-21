@@ -4,6 +4,7 @@ const Footer = () => {
   const sitemapLinks = [
     { name: 'Home', href: '/' },
     { name: 'About Us', href: '/patient/about' },
+    { name: 'Reviews', href: '/patient/reviews' },
     { name: 'Appointments', href: '/patient/book-appointment' },
     { name: 'Contact Us', href: '/patient/contact-us' }
   ];

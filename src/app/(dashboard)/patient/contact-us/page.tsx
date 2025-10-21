@@ -4,7 +4,6 @@ import ContactFAQ from './components/ContactFAQ';
 import ContactForm from './components/ContactForm';
 import ContactHero from './components/ContactHero';
 import ContactInfo from './components/ContactInfo';
-import EmergencyContact from './components/EmergencyContact';
 import LocationMap from './components/LocationMap';
 
 const ContactUsPage = () => {
@@ -23,8 +22,6 @@ const ContactUsPage = () => {
         </div>
       </div>
       
-      {/* Emergency Contact */}
-      <EmergencyContact />
       
       {/* Location & Map */}
       <LocationMap />

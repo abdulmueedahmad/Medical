@@ -26,6 +26,7 @@ const Header = () => {
         { name: 'Health Monitoring', href: '/patient/services/monitoring' }
       ]
     },
+    { name: 'Reviews', href: '/patient/reviews' },
     { name: 'Book Appointment', href: '/patient/book-appointment' },
     { name: 'Contact us', href: '/patient/contact-us' }
   ];

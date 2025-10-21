@@ -91,8 +91,8 @@ const OurStory = () => {
                     <div className="text-sm text-green-600 font-semibold mb-2">2017 - Expansion</div>
                     <h3 className="font-bold text-gray-900 mb-2">Specialized Services Launch</h3>
                     <p className="text-gray-600 text-sm">
-                      Introduced specialized ENT services, physiotherapy, and diagnostic services.
-                      Expanded team to include specialists in various medical fields.
+                      Introduced specialized ENT treatments, advanced diagnostic testing, and hearing assessments.
+Expanded services to include comprehensive care for ear, nose, and throat conditions under expert supervision.
                     </p>
                   </div>
                 </div>
@@ -125,7 +125,7 @@ const OurStory = () => {
                     <div className="text-sm text-orange-600 font-semibold mb-2">2024 - Present</div>
                     <h3 className="font-bold text-gray-900 mb-2">Leading Healthcare Provider</h3>
                     <p className="text-gray-600 text-sm">
-                      Now serving 5000+ patients annually with comprehensive healthcare services,
+                      Now serving 15000+ patients annually with comprehensive healthcare services,
                       emergency care, and preventive health programs across Multan.
                     </p>
                   </div>
