@@ -2,17 +2,12 @@
 
 import { useState } from 'react';
 import { StarIcon, PaperAirplaneIcon, CheckCircleIcon } from '@heroicons/react/24/outline';
-
-interface ReviewFormData {
-  name: string;
-  email: string;
-  phone: string;
-  service: string;
-  rating: number;
-  comment: string;
-}
+import { useReviewsContext } from '../context/ReviewsContext';
+import { ReviewFormData } from '../hooks/useReviews';
 
 const ReviewForm = () => {
+  const { addReview, isSubmitting } = useReviewsContext();
+  
   const [formData, setFormData] = useState<ReviewFormData>({
     name: '',
     email: '',
@@ -22,7 +17,6 @@ const ReviewForm = () => {
     comment: ''
   });
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [hoveredRating, setHoveredRating] = useState(0);
 
@@ -91,40 +85,32 @@ const ReviewForm = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
 
     try {
-      // Simulate API call to submit review
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      // Send thank you email
-      await sendThankYouEmail(formData.email, formData.name);
-
-      // In a real application, you would:
-      // 1. Send the review data to your backend API
-      // 2. Store it in a database with 'pending' status
-      // 3. Send notification to admin for approval
-      // 4. Send thank you email to the client
-
-      console.log('Review submitted:', formData);
+      // Submit review using context
+      const success = await addReview(formData);
       
-      setIsSubmitted(true);
-      
-      // Reset form after successful submission
-      setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        service: '',
-        rating: 0,
-        comment: ''
-      });
-
+      if (success) {
+        // Send thank you email
+        await sendThankYouEmail(formData.email, formData.name);
+        
+        setIsSubmitted(true);
+        
+        // Reset form after successful submission
+        setFormData({
+          name: '',
+          email: '',
+          phone: '',
+          service: '',
+          rating: 0,
+          comment: ''
+        });
+      } else {
+        alert('There was an error submitting your review. Please try again.');
+      }
     } catch (error) {
       console.error('Error submitting review:', error);
       alert('There was an error submitting your review. Please try again.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
 
@@ -152,7 +138,8 @@ const ReviewForm = () => {
             </p>
             <p className="text-gray-600 mb-8">
               We've sent a thank you email to your provided email address. 
-              Your review will be published on our website after it's been reviewed by our team.
+              Your review will appear on our website after it's been reviewed by our team. 
+              This usually takes 1-2 business days.
             </p>
             <button
               onClick={() => setIsSubmitted(false)}

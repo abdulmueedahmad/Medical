@@ -2,93 +2,18 @@
 
 import { StarIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { useState } from 'react';
-
-interface Review {
-  id: string;
-  name: string;
-  rating: number;
-  comment: string;
-  date: string;
-  service: string;
-  verified: boolean;
-}
+import { useReviewsContext } from '../context/ReviewsContext';
+import { Review } from '../hooks/useReviews';
 
 const ReviewsDisplay = () => {
-  // Sample approved reviews data
-  const [reviews] = useState<Review[]>([
-    {
-      id: "1",
-      name: "Sarah Ahmed",
-      rating: 5,
-      comment: "Excellent service! Dr. Sharif was very professional and explained everything clearly. The clinic is clean and well-organized. Highly recommend for any ENT issues.",
-      date: "2024-10-15",
-      service: "ENT Consultation",
-      verified: true
-    },
-    {
-      id: "2",
-      name: "Muhammad Ali",
-      rating: 5,
-      comment: "Outstanding experience. The doctor was very patient and thorough in his examination. The treatment was effective and I felt much better within days.",
-      date: "2024-10-10",
-      service: "Throat Treatment",
-      verified: true
-    },
-    {
-      id: "3",
-      name: "Fatima Khan",
-      rating: 4,
-      comment: "Good service overall. The appointment was on time and the staff was friendly. Dr. Sharif provided clear instructions for my ear problem.",
-      date: "2024-10-08",
-      service: "Ear Examination",
-      verified: true
-    },
-    {
-      id: "4",
-      name: "Ahmed Hassan",
-      rating: 5,
-      comment: "Exceptional care! The doctor took time to listen to my concerns and provided comprehensive treatment. The clinic environment is very comfortable.",
-      date: "2024-10-05",
-      service: "Sinus Treatment",
-      verified: true
-    },
-    {
-      id: "5",
-      name: "Aisha Malik",
-      rating: 5,
-      comment: "Very satisfied with the treatment. Dr. Sharif is knowledgeable and caring. The follow-up care was excellent and my condition improved significantly.",
-      date: "2024-10-01",
-      service: "Allergy Treatment",
-      verified: true
-    },
-    {
-      id: "6",
-      name: "Omar Sheikh",
-      rating: 4,
-      comment: "Professional service with modern equipment. The doctor explained the procedure well and the treatment was successful. Would recommend to others.",
-      date: "2024-09-28",
-      service: "Hearing Test",
-      verified: true
-    }
-  ]);
+  const { reviews, getStats } = useReviewsContext();
+  const stats = getStats();
 
   const [filter, setFilter] = useState<'all' | 5 | 4 | 3 | 2 | 1>('all');
 
   const filteredReviews = filter === 'all' 
     ? reviews 
     : reviews.filter(review => review.rating === filter);
-
-  const averageRating = reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length;
-
-  const getRatingCounts = () => {
-    const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
-    reviews.forEach(review => {
-      counts[review.rating as keyof typeof counts]++;
-    });
-    return counts;
-  };
-
-  const ratingCounts = getRatingCounts();
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -119,21 +44,21 @@ const ReviewsDisplay = () => {
               <div className="flex flex-col lg:flex-row items-center lg:items-start space-y-4 lg:space-y-0 lg:space-x-6">
                 <div className="text-center">
                   <div className="text-5xl font-bold text-gray-900 mb-2">
-                    {averageRating.toFixed(1)}
+                    {stats.averageRating.toFixed(1)}
                   </div>
                   <div className="flex items-center justify-center mb-2">
                     {[...Array(5)].map((_, i) => (
                       <StarIcon 
                         key={i} 
                         className={`w-6 h-6 ${
-                          i < Math.floor(averageRating) 
+                          i < Math.floor(stats.averageRating) 
                             ? 'text-yellow-400 fill-current' 
                             : 'text-gray-300'
                         }`} 
                       />
                     ))}
                   </div>
-                  <p className="text-gray-600">Based on {reviews.length} reviews</p>
+                  <p className="text-gray-600">Based on {stats.totalReviews} reviews</p>
                 </div>
                 <div className="flex-1 space-y-2">
                   {[5, 4, 3, 2, 1].map((rating) => (
@@ -143,12 +68,12 @@ const ReviewsDisplay = () => {
                         <div 
                           className="bg-yellow-400 h-2 rounded-full" 
                           style={{ 
-                            width: `${reviews.length > 0 ? (ratingCounts[rating as keyof typeof ratingCounts] / reviews.length) * 100 : 0}%` 
+                            width: `${stats.totalReviews > 0 ? (stats.ratingCounts[rating as keyof typeof stats.ratingCounts] / stats.totalReviews) * 100 : 0}%` 
                           }}
                         ></div>
                       </div>
                       <span className="text-sm text-gray-600 w-8">
-                        {ratingCounts[rating as keyof typeof ratingCounts]}
+                        {stats.ratingCounts[rating as keyof typeof stats.ratingCounts]}
                       </span>
                     </div>
                   ))}
@@ -182,7 +107,7 @@ const ReviewsDisplay = () => {
                         : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                     }`}
                   >
-                    {rating}★ ({ratingCounts[rating as keyof typeof ratingCounts]})
+                    {rating}★ ({stats.ratingCounts[rating as keyof typeof stats.ratingCounts]})
                   </button>
                 ))}
               </div>

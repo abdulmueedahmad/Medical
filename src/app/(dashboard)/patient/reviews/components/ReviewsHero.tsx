@@ -1,8 +1,11 @@
 "use client";
 
 import { ChatBubbleLeftRightIcon, StarIcon } from '@heroicons/react/24/outline';
+import { useReviewsContext } from '../context/ReviewsContext';
 
 const ReviewsHero = () => {
+  const { getStats } = useReviewsContext();
+  const stats = getStats();
   return (
     <section className="py-20 bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
       <div className="max-w-7xl mx-auto px-6">
@@ -33,10 +36,10 @@ const ReviewsHero = () => {
                   <StarIcon key={i} className="w-6 h-6 text-yellow-400 fill-current" />
                 ))}
               </div>
-              <span className="text-lg font-semibold text-gray-700">4.9/5 Rating</span>
+              <span className="text-lg font-semibold text-gray-700">{stats.averageRating.toFixed(1)}/5 Rating</span>
             </div>
             <div className="text-lg text-gray-600">
-              <span className="font-semibold text-blue-600">5000+</span> Happy Patients
+              <span className="font-semibold text-blue-600">{stats.totalReviews > 0 ? `${stats.totalReviews}+` : '0'}</span> Happy Patients
             </div>
           </div>
         </div>
