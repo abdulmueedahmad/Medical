@@ -23,7 +23,6 @@ const Header = () => {
       dropdownItems: [
         { name: 'Clinical Care', href: '/patient/services/clinical-care' },
         { name: 'Medical Consultation', href: '/patient/services/consultation' },
-        { name: 'Emergency Care', href: '/patient/services/emergency' },
         { name: 'Health Monitoring', href: '/patient/services/monitoring' }
       ]
     },

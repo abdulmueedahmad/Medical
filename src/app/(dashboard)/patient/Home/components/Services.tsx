@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 
 interface Service {
   title: string;
@@ -22,6 +23,12 @@ const Services = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedProcedure, setSelectedProcedure] = useState<string>('');
+  const [isClient, setIsClient] = useState(false);
+
+  // Set client-side flag
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
 
   // Close modal on Escape key
   useEffect(() => {
@@ -247,7 +254,7 @@ const Services = () => {
       iconColor: "text-emerald-600",
       buttonText: "Book Appointment",
       buttonColor: "bg-emerald-500 hover:bg-emerald-600",
-      emoji: "🏥",
+      emoji: "logo",
       issues: [
         "Comprehensive Health Checkups - Full body examinations and screenings",
         "Diagnostic Procedures - Advanced testing and imaging services",
@@ -288,7 +295,20 @@ const Services = () => {
             >
               {/* Icon */}
               <div className={`w-20 h-20 ${service.bgColor} rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300`}>
-                <span className="text-4xl">{service.emoji}</span>
+                {isClient && service.emoji === "logo" ? (
+                  <div className="w-16 h-16 rounded-xl overflow-hidden">
+                    <Image
+                      src="/assets/logo.jpg"
+                      alt="Medical Clinic Logo"
+                      width={64}
+                      height={64}
+                      className="w-full h-full object-cover"
+                      quality={100}
+                    />
+                  </div>
+                ) : (
+                  <span className="text-4xl">{service.emoji === "logo" ? "🏥" : service.emoji}</span>
+                )}
               </div>
               
               {/* Title */}
@@ -337,7 +357,20 @@ const Services = () => {
             <div className="flex items-center justify-between p-6 border-b border-gray-200">
               <div className="flex items-center space-x-4">
                 <div className={`w-12 h-12 ${selectedService.bgColor} rounded-xl flex items-center justify-center`}>
-                  <span className="text-2xl">{selectedService.emoji}</span>
+                  {isClient && selectedService.emoji === "logo" ? (
+                    <div className="w-10 h-10 rounded-lg overflow-hidden">
+                      <Image
+                        src="/assets/logo.jpg"
+                        alt="Medical Clinic Logo"
+                        width={40}
+                        height={40}
+                        className="w-full h-full object-cover"
+                        quality={100}
+                      />
+                    </div>
+                  ) : (
+                    <span className="text-2xl">{selectedService.emoji === "logo" ? "🏥" : selectedService.emoji}</span>
+                  )}
                 </div>
                 <h2 id="modal-title" className="text-2xl font-bold text-slate-900">
                   {selectedService.title}
