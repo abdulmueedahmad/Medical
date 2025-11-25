@@ -32,6 +32,7 @@ const LocationMap = () => {
 
   const landmarks = [
     "Near Multan Nishtar Hospital",
+    
     "Close to Multan MRI"
   ];
 
@@ -53,7 +54,7 @@ const LocationMap = () => {
           <div className="relative">
             <div className="rounded-2xl overflow-hidden h-96 border border-gray-200 shadow-lg">
               <iframe
-                src="https://maps.google.com/maps?q=30.2032938,71.446558&z=17&output=embed"
+                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3448.236670235165!2d71.4520558!3d30.2017919!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x393b330031a88fa7%3A0x689e8f2831c320fa!2sDr%20Sharif%20Shahid%20Endoscopic%20ENT%20Head%20%26%20Neck%20Surgery%20Clinic!5e0!3m2!1sen!2s!4v1764095113662!5m2!1sen!2s"
                 width="100%"
                 height="100%"
                 style={{ border: 0 }}
