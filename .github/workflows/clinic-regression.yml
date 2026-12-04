@@ -39,10 +39,13 @@ jobs:
       - name: Prepare disposable TLS PostgreSQL database
         run: |
           docker run --name clinic-pg -e POSTGRES_PASSWORD=synthetic_ci_only -e POSTGRES_DB=clinic_test -p 127.0.0.1:5432:5432 -d postgres:17
-          for i in $(seq 1 30); do
-            if docker exec clinic-pg pg_isready -U postgres -d clinic_test; then break; fi
+          # Wait for a successful query over TCP, not the temporary init server's socket.
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e PGPASSWORD=synthetic_ci_only clinic-pg psql -h 127.0.0.1 -U postgres -d clinic_test -Atqc 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then docker logs clinic-pg; exit 1; fi
           docker exec -i clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test < scripts/clinic-test-schema.sql
           docker exec -i clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test < scripts/clinic-release-schema.sql
           openssl req -new -x509 -days 1 -nodes -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -out /tmp/clinic-test.crt -keyout /tmp/clinic-test.key
@@ -51,10 +54,13 @@ jobs:
           docker exec -u root clinic-pg sh -c 'chown postgres:postgres /var/lib/postgresql/data/server.crt /var/lib/postgresql/data/server.key && chmod 600 /var/lib/postgresql/data/server.key'
           docker exec clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test -c "ALTER SYSTEM SET ssl = on"
           docker restart clinic-pg
-          for i in $(seq 1 30); do
-            if docker exec clinic-pg pg_isready -U postgres -d clinic_test; then break; fi
+          # Wait for a successful query over TCP, not the temporary init server's socket.
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e PGPASSWORD=synthetic_ci_only clinic-pg psql -h 127.0.0.1 -U postgres -d clinic_test -Atqc 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then docker logs clinic-pg; exit 1; fi
       - name: Test offline PostgreSQL transactions
         env:
           DATABASE_URL: postgres://postgres:synthetic_ci_only@127.0.0.1:5432/clinic_test
