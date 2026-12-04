@@ -51,6 +51,20 @@ async function connectPostgres(){
  const root=adapter(sql);
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
  root.createStaffPassword=async(role,passwordHash)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
+ root.staffRecovery=async role=>{const [r]=await sql`SELECT recovery_email_encrypted,recovery_verified_at FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.recovery_verified_at?r.recovery_email_encrypted:null};
+ root.issueStaffChallenge=async({role,purpose,challengeId,emailEncrypted,otpHash})=>{
+ const rows=await sql`INSERT INTO public.clinic_staff_challenges(role,purpose,challenge_id,email_encrypted,otp_hash,expires_at) VALUES (${role},${purpose},${challengeId},${emailEncrypted},${otpHash},now()+interval '10 minutes') ON CONFLICT(role,purpose) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,email_encrypted=EXCLUDED.email_encrypted,otp_hash=EXCLUDED.otp_hash,issued_at=now(),expires_at=EXCLUDED.expires_at,attempts=0,consumed=false WHERE clinic_staff_challenges.issued_at<=now()-interval '60 seconds' RETURNING challenge_id`;return rows.length===1};
+ root.finishStaffChallenge=async({role,purpose,challengeId,otpHash,passwordHash})=>sql.begin(async tx=>{
+ const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose=${purpose} AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
+ if(!row)return false;
+ if(row.otp_hash!==otpHash){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose=${purpose}`;return false}
+ if(purpose==='setup'){
+ const created=await tx`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted,recovery_verified_at) VALUES (${role},${passwordHash},${row.email_encrypted},now()) ON CONFLICT(role) DO NOTHING RETURNING role`;if(!created.length)return false;
+ }else{
+ const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND recovery_verified_at IS NOT NULL AND recovery_email_encrypted=${row.email_encrypted} RETURNING role`;if(!changed.length)return false;
+ await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
+ }
+ await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose=${purpose}`;return true});
  root.queueTransaction=fn=>sql.begin(async tx=>{await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;return fn(adapter(tx))});
  return root;
 }
