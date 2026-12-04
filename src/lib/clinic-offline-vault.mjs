@@ -56,6 +56,28 @@ export function createOfflineVault({onLock=()=>{},onStatus=()=>{}}={}){
    const nextMeta={deviceId,expiresAt,salt,envelope};localStorage.setItem(META,JSON.stringify(nextMeta));
    meta=nextMeta;key=nextKey;token=deviceToken;touch();
   },
+  // Renew online with the original passphrase and current doctor password.
+  // Keep the same key, salt, token and device ID so pending visits remain decryptable.
+  async renew({passphrase,password}){
+   if(closed||!navigator.onLine||document.visibilityState!=='visible')throw Error('Open the clinic tab and reconnect to renew');
+   lock();const generation=epoch;
+   const m=readMeta();if(!m)throw Error('No offline vault on this device');
+   const original=JSON.stringify(m);
+   const nextKey=await deriveVaultKey(passphrase,m.salt);
+   const secret=await decryptVaultRecord(nextKey,m.deviceId,AUTH_RECORD,m.envelope);
+   if(secret.expiresAt!==m.expiresAt||typeof secret.deviceToken!=='string'||!/^[a-f0-9]{64}$/.test(secret.deviceToken))throw Error('Invalid device authorization');
+   check(generation);
+   const result=await api('offline-renew',{deviceId:m.deviceId,deviceToken:secret.deviceToken,password});
+   check(generation);
+   const expiresAt=result.device?.expires_at;
+   if(result.device?.device_id!==m.deviceId||!Number.isFinite(Date.parse(expiresAt))||Date.parse(expiresAt)<=Date.now())throw Error('Renewal not confirmed');
+   const envelope=await encryptVaultRecord(nextKey,m.deviceId,AUTH_RECORD,{deviceToken:secret.deviceToken,expiresAt});
+   check(generation);
+   if(JSON.stringify(readMeta())!==original)throw Error('Vault changed in another tab; reopen and retry');
+   const updated={...m,expiresAt,envelope};
+   localStorage.setItem(META,JSON.stringify(updated));
+   meta=updated;key=nextKey;token=secret.deviceToken;touch();reconnect();
+  },
   async unlock(passphrase){
    if(closed)throw Error('Vault closed');lock();const generation=epoch;
    const m=readMeta();if(!m)throw Error('No offline vault on this device');
