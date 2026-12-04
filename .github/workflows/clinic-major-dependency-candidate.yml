@@ -1,0 +1,50 @@
+name: Clinic major dependency upgrade candidate
+on:
+  push:
+    branches: [clinic-upgrade]
+    paths: ['.github/workflows/clinic-major-dependency-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare audit-recommended major upgrades
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact next@16.5.0 nodemailer@10.6.3
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact eslint-config-next@16.5.0
+          npm audit fix --package-lock-only --ignore-scripts || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path='package.json';
+          const p=JSON.parse(fs.readFileSync(path,'utf8'));
+          p.scripts.build='node scripts/build-clinic-offline.mjs && next build --webpack';
+          fs.writeFileSync(path,JSON.stringify(p,null,2)+'\n');
+          const config='next.config.ts';
+          const c=fs.readFileSync(config,'utf8').replace(/  eslint: \{\s*ignoreDuringBuilds: true,\s*\},\s*/,'');
+          fs.writeFileSync(config,c);
+          NODE
+          npm ci --ignore-scripts
+      - name: Test major candidate and verify audit
+        run: |
+          node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs
+          npm run build
+          npm audit --omit=dev --audit-level=high
+      - name: Save candidate for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic-major-dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+            next.config.ts
+          retention-days: 7
