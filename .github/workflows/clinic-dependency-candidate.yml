@@ -1,0 +1,38 @@
+name: Clinic dependency remediation candidate
+on:
+  workflow_dispatch:
+  push:
+    branches: [clinic-upgrade]
+    paths: ['.github/workflows/clinic-dependency-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate compatible remediation candidate
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts || true
+          npm ci --ignore-scripts
+          npm audit --omit=dev --json > /tmp/clinic-candidate-audit.json || true
+          node -e 'const a=require("/tmp/clinic-candidate-audit.json");if(a.error||!a.metadata)throw Error("Audit unavailable");console.log(JSON.stringify({totals:a.metadata.vulnerabilities,remaining:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,fix:v.fixAvailable}))},null,2))'
+      - name: Verify compatible candidate
+        run: |
+          node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs
+          npm run build
+      - name: Save candidate manifest and lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic-compatible-dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
