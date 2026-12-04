@@ -49,6 +49,8 @@ async function connectPostgres(){
   nextQueue:async()=>{const [r]=await q`UPDATE public.clinic_queue_counter SET number=number+1 WHERE id=1 RETURNING number`;const value=Number(r.number);if(!Number.isSafeInteger(value))throw Error('Queue number overflow');return value}
  });
  const root=adapter(sql);
+ root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
+ root.createStaffPassword=async(role,passwordHash)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
  root.queueTransaction=fn=>sql.begin(async tx=>{await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;return fn(adapter(tx))});
  return root;
 }
