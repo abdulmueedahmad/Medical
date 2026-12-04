@@ -24,3 +24,43 @@ jobs:
           node --check public/clinic-offline-assets/workspace.mjs
           node --check public/clinic-offline-assets/clinic-offline-vault.mjs
           node --check public/sw.js
+  postgres-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Prepare disposable TLS PostgreSQL database
+        run: |
+          docker run --name clinic-pg -e POSTGRES_PASSWORD=synthetic_ci_only -e POSTGRES_DB=clinic_test -p 127.0.0.1:5432:5432 -d postgres:17
+          for i in $(seq 1 30); do
+            if docker exec clinic-pg pg_isready -U postgres -d clinic_test; then break; fi
+            sleep 1
+          done
+          docker exec -i clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test < scripts/clinic-test-schema.sql
+          docker exec -i clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test < scripts/clinic-release-schema.sql
+          openssl req -new -x509 -days 1 -nodes -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -out /tmp/clinic-test.crt -keyout /tmp/clinic-test.key
+          docker cp /tmp/clinic-test.crt clinic-pg:/var/lib/postgresql/data/server.crt
+          docker cp /tmp/clinic-test.key clinic-pg:/var/lib/postgresql/data/server.key
+          docker exec -u root clinic-pg sh -c 'chown postgres:postgres /var/lib/postgresql/data/server.crt /var/lib/postgresql/data/server.key && chmod 600 /var/lib/postgresql/data/server.key'
+          docker exec clinic-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_test -c "ALTER SYSTEM SET ssl = on"
+          docker restart clinic-pg
+          for i in $(seq 1 30); do
+            if docker exec clinic-pg pg_isready -U postgres -d clinic_test; then break; fi
+            sleep 1
+          done
+      - name: Test offline PostgreSQL transactions
+        env:
+          DATABASE_URL: postgres://postgres:synthetic_ci_only@127.0.0.1:5432/clinic_test
+          CLINIC_SYNTHETIC_POSTGRES: '1'
+          NODE_EXTRA_CA_CERTS: /tmp/clinic-test.crt
+        run: node --test scripts/clinic-postgres-offline-test.mjs
+      - name: Remove disposable database
+        if: always()
+        run: docker rm -f clinic-pg || true
