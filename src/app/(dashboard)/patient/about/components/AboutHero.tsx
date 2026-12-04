@@ -16,7 +16,7 @@ const AboutHero = () => {
   };
 
   return (
-    <section className="relative min-h-[700px] bg-gradient-to-br from-blue-50 via-white to-green-50 overflow-hidden">
+    <section className="relative min-h-0 lg:min-h-[700px] bg-gradient-to-br from-blue-50 via-white to-green-50 overflow-hidden">
       {/* Background Pattern */}
       <div className="absolute inset-0 opacity-5">
         <div className="absolute top-20 left-20 w-32 h-32 bg-blue-500 rounded-full blur-3xl"></div>
@@ -60,7 +60,7 @@ const AboutHero = () => {
             </div>
             
             {/* Quick Stats */}
-            <div className="grid grid-cols-3 gap-6 pt-8 border-t border-gray-200">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 sm:gap-6 pt-8 border-t border-gray-200">
               <div className="text-center">
                 <div className="text-3xl font-bold text-blue-600">15+</div>
                 <div className="text-sm text-gray-600">Years Experience</div>
@@ -81,7 +81,7 @@ const AboutHero = () => {
             <div className="relative z-10">
               {/* Main Image Container */}
               <div className="relative overflow-hidden rounded-3xl shadow-2xl bg-white p-2">
-                <div className="relative h-[500px] rounded-2xl overflow-hidden">
+                <div className="relative h-[300px] sm:h-[420px] lg:h-[500px] rounded-2xl overflow-hidden">
                   <Image
                     src="/assets/doctor.jpg"
                     alt="Professional healthcare team providing medical services"

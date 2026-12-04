@@ -34,7 +34,7 @@ const HealthMonitoringPage = () => {
   };
 
   const handleProceedWithWhatsApp = () => {
-    handleContactUs();
+    window.location.assign('/patient/book-appointment?service='+encodeURIComponent(selectedPlan||'Monitoring')+'#appointment-form');
     closeModal();
   };
   const monitoringServices = [

@@ -67,38 +67,8 @@ const ServiceSelection = () => {
   ];
 
   const handleContinueWithService = () => {
-    const selectedServiceData = services.find(service => service.id === selectedService);
-    
-    if (!selectedServiceData) {
-      alert('Please select a service first.');
-      return;
-    }
-
-    // Construct WhatsApp message with service details
-    const message = `
-🏥 *Service Booking Request*
-
-📋 *Selected Service:* ${selectedServiceData.title}
-📝 *Description:* ${selectedServiceData.description}
-💰 *Price:* ${selectedServiceData.price}
-⏰ *Duration:* ${selectedServiceData.duration}
-📅 *Availability:* ${selectedServiceData.availability}
-
-✅ *What's Included:*
-${selectedServiceData.features.map(feature => `• ${feature}`).join('\n')}
-
-I would like to book this service. Please confirm availability and next steps.
-
-Sent from the appointment booking form 🩺
-`;
-
-    // WhatsApp number and URL
-    const phoneNumber = "923072027492";
-    const encodedMessage = encodeURIComponent(message);
-    const whatsappUrl = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
-
-    // Open WhatsApp
-    window.open(whatsappUrl, '_blank');
+    const service = services.find(s=>s.id===selectedService); if (!service) return;
+    window.location.assign('/patient/book-appointment?service='+encodeURIComponent(service.title)+'#appointment-form');
   };
 
   return (

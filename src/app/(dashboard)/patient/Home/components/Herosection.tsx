@@ -5,21 +5,19 @@ const HeroSection = () => {
   const doctorImageUrl = "/assets/doctor.jpg";
 
   const handleContactUs = () => {
-    const phoneNumber = "+923356372826"; // WhatsApp phone number
-    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
-    window.open(whatsappUrl, '_blank');
+    window.location.assign('/patient/book-appointment#appointment-form');
   }; 
 
   return (
-    <section className="relative h-[650px] bg-gradient-to-br from-blue-50 to-white overflow-hidden">
+    <section className="relative py-12 sm:py-16 lg:min-h-[650px] lg:flex lg:items-center bg-gradient-to-br from-blue-50 to-white overflow-hidden">
       
       {/* Content Container */}
-      <div className="relative z-10 container mx-auto px-6 max-w-7xl h-full">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-full items-center">
+      <div className="relative z-10 container mx-auto px-4 sm:px-6 max-w-7xl w-full">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
           
           {/* Left Content */}
           <div className="flex flex-col justify-center">
-            <h1 className="text-5xl lg:text-6xl font-extrabold text-gray-900 leading-tight mb-6">
+            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 leading-tight mb-6">
               Ensuring Top Quality ENT Care Services in Multan
             </h1>
             <p className="text-lg text-gray-600 mb-8 max-w-md leading-relaxed">

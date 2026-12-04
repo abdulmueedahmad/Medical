@@ -10,9 +10,7 @@ import {
 
 const MedicalConsultationPage = () => {
   const handleBookConsultation = () => {
-    const phoneNumber = "+923356372826"; // WhatsApp phone number for booking consultations
-    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
-    window.open(whatsappUrl, '_blank');
+    window.location.assign('/patient/book-appointment#appointment-form');
   };
   const consultationTypes = [
     {

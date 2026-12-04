@@ -3,7 +3,8 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/shared/header";
 import Footer from "@/components/shared/footer";
-import Script from "next/script";
+import PublicAnalytics from "@/components/PublicAnalytics";
+import ClinicChat from "@/components/ClinicChat";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -30,27 +31,13 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        {process.env.NEXT_PUBLIC_GOOGLE_ADS_ID ? (
-          <>
-            <Script
-              src={`https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}`}
-              strategy="afterInteractive"
-            />
-            <Script id="gtag-init" strategy="afterInteractive">
-              {`
-                window.dataLayer = window.dataLayer || [];
-                function gtag(){dataLayer.push(arguments);} 
-                gtag('js', new Date());
-                gtag('config', '${process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}');
-              `}
-            </Script>
-          </>
-        ) : null}
+        <PublicAnalytics />
         <Header />
         <main className="min-h-screen">
           {children}
         </main>
         <Footer />
+        <ClinicChat />
       </body>
     </html>
   );

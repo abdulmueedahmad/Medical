@@ -9,9 +9,7 @@ const StatsSection = () => {
   };
 
   const handleScheduleConsultation = () => {
-    const phoneNumber = "+923072027492"; // WhatsApp phone number for consultations
-    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
-    window.open(whatsappUrl, '_blank');
+    window.location.assign('/patient/book-appointment#appointment-form');
   };
   const stats = [
     {

@@ -3,7 +3,6 @@
 import ReviewForm from './components/ReviewForm';
 import ReviewsDisplay from './components/ReviewsDisplay';
 import ReviewsHero from './components/ReviewsHero';
-import AdminReviewPanel from './components/AdminReviewPanel';
 import { ReviewsProvider } from './context/ReviewsContext';
 
 const ReviewsPage = () => {
@@ -19,8 +18,7 @@ const ReviewsPage = () => {
         {/* Review Submission Form */}
         <ReviewForm />
         
-        {/* Admin Panel (for demonstration) */}
-        <AdminReviewPanel />
+
       </div>
     </ReviewsProvider>
   );

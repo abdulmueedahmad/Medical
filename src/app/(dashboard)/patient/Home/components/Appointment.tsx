@@ -45,7 +45,7 @@ const Appointment = () => {
                 Get expert ENT care without delay. Contact us to schedule your appointment today.
               </p>
               <button 
-                onClick={handleContactUs}
+                onClick={() => window.location.assign('/patient/book-appointment#appointment-form')}
                 className="flex items-center bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg hover:bg-blue-700 transition duration-300 w-full justify-center"
               >
                 <CalendarIcon className="w-5 h-5 mr-2" />

@@ -68,7 +68,7 @@ const Services = () => {
 
   const handleEarConditionContact = (buttonType: 'consultation' | 'contact') => {
     const message = "Can I get more information about the ear conditions?";
-    openWhatsApp(message);
+    if(buttonType==='consultation') window.location.assign('/patient/book-appointment?service=Ear%20Consultation#appointment-form'); else openWhatsApp(message);
   };
 
   const handleSurgicalProcedureContact = (buttonType: 'consultation' | 'contact') => {
@@ -78,17 +78,17 @@ const Services = () => {
     }
     
     const message = `I would like to schedule a consultation for: ${selectedProcedure}`;
-    openWhatsApp(message);
+    if(buttonType==='consultation') window.location.assign('/patient/book-appointment?service='+encodeURIComponent(selectedProcedure)+'#appointment-form'); else openWhatsApp(message);
   };
 
   const handleGeneralServiceContact = (serviceName: string, buttonType: 'consultation' | 'contact') => {
     const message = `I would like to schedule a consultation for: ${serviceName}`;
-    openWhatsApp(message);
+    if(buttonType==='consultation') window.location.assign('/patient/book-appointment?service='+encodeURIComponent(serviceName)+'#appointment-form'); else openWhatsApp(message);
   };
 
   const handleBookAppointment = () => {
     const message = "I would like to book an appointment for an on-site checkup. Please let me know your available times.";
-    openWhatsApp(message);
+    window.location.assign('/patient/book-appointment#appointment-form');
   };
 
   const servicesData: Service[] = [

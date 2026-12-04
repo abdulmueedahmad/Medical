@@ -19,24 +19,8 @@ const BookingHero = () => {
   };
 
   const handleContinueBooking = () => {
-    if (!selectedBookingType) {
-      alert('Please select a booking type first.');
-      return;
-    }
-
-    let phoneNumber = "";
-    let message = "";
-
-    if (selectedBookingType === "Clinic Visit") {
-      phoneNumber = "+923072027492";
-      message = "I would like to book a clinic visit appointment.";
-    } else if (selectedBookingType === "Video Call") {
-      phoneNumber = "+923356372826";
-      message = "I would like to book a video call appointment.";
-    }
-
-    const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(message)}`;
-    window.open(whatsappUrl, '_blank');
+    if (!selectedBookingType) { alert('Please select a booking type first.'); return; }
+    window.location.assign('/patient/book-appointment?service='+encodeURIComponent(selectedBookingType)+'#appointment-form');
   };
   const quickStats = [
     {
@@ -105,7 +89,7 @@ const BookingHero = () => {
             </div>
 
             {/* Quick Stats */}
-            <div className="grid grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-3 gap-3 sm:gap-6">
               {quickStats.map((stat, index) => (
                 <div key={index} className="text-center">
                   <div className={`w-12 h-12 bg-${stat.color}-100 rounded-xl flex items-center justify-center mx-auto mb-2`}>

@@ -17,6 +17,7 @@ const ReviewForm = () => {
     comment: ''
   });
 
+  const [consent, setConsent] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [hoveredRating, setHoveredRating] = useState(0);
 
@@ -48,51 +49,15 @@ const ReviewForm = () => {
     }));
   };
 
-  const sendThankYouEmail = async (email: string, name: string) => {
-    try {
-      // Import the email service utility
-      const { emailService } = await import('../../../../../utils/emailService');
-      
-      // Initialize email service if not already done
-      if (!emailService.isReady()) {
-        await emailService.initialize('emailjs'); // You can change this to your preferred provider
-      }
-      
-      // Prepare review data for email
-      const reviewData = {
-        customerName: name,
-        customerEmail: email,
-        rating: formData.rating,
-        service: formData.service,
-        reviewText: formData.comment
-      };
-      
-      // Send thank you email to customer
-      const thankYouSent = await emailService.sendThankYouEmail(reviewData);
-      
-      // Send notification to admin
-      const adminNotified = await emailService.sendAdminNotification(reviewData);
-      
-      console.log(`Thank you email sent: ${thankYouSent}`);
-      console.log(`Admin notification sent: ${adminNotified}`);
-      
-      return thankYouSent;
-    } catch (error) {
-      console.error('Error sending emails:', error);
-      return false;
-    }
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!consent) return;
 
     try {
       // Submit review using context
       const success = await addReview(formData);
       
       if (success) {
-        // Send thank you email
-        await sendThankYouEmail(formData.email, formData.name);
         
         setIsSubmitted(true);
         
@@ -134,12 +99,10 @@ const ReviewForm = () => {
               Thank You for Your Review!
             </h2>
             <p className="text-xl text-gray-600 mb-6">
-              Your review has been submitted successfully and is now pending approval.
+              Your review has been saved and published successfully.
             </p>
             <p className="text-gray-600 mb-8">
-              We've sent a thank you email to your provided email address. 
-              Your review will appear on our website after it's been reviewed by our team. 
-              This usually takes 1-2 business days.
+              Your feedback is now visible in the public reviews section. Your email and phone number will remain private.
             </p>
             <button
               onClick={() => setIsSubmitted(false)}
@@ -304,17 +267,16 @@ const ReviewForm = () => {
             {/* Privacy Notice */}
             <div className="bg-blue-50 rounded-xl p-4">
               <p className="text-sm text-blue-800">
-                <strong>Privacy Notice:</strong> Your review will be reviewed by our team before being published. 
-                We may contact you via the provided email address for verification purposes. 
-                Your personal information will be kept confidential and used only for review verification and communication.
+                <strong>Privacy Notice:</strong> Your display name, rating, service, review text and submission date will be public. Email and phone stay private. Do not include medical records, private contact details or identifying information about others.
               </p>
             </div>
 
+            <label className="flex gap-3 items-start text-sm text-gray-700"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to publishing my review and display name publicly.</label>
             {/* Submit Button */}
             <div className="text-center">
               <button
                 type="submit"
-                disabled={!isFormValid() || isSubmitting}
+                disabled={!isFormValid() || isSubmitting || !consent}
                 className={`inline-flex items-center space-x-2 px-8 py-4 rounded-xl font-semibold text-lg transition-all ${
                   isFormValid() && !isSubmitting
                     ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-lg hover:shadow-xl'

@@ -22,6 +22,10 @@ const ContactForm = () => {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [wa, setWa] = useState('');
+  const booking = ['Appointment Booking','Medical Consultation'].includes(formData.subject);
 
   const subjects = [
     'General Inquiry',
@@ -49,6 +53,17 @@ const ContactForm = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (booking) {
+      if (!consent || isSubmitting) return;
+      setIsSubmitting(true);setNotice('');setWa('');
+      try {
+        const r=await fetch('/api/clinic/book',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...formData,service:formData.subject,symptoms:formData.message,urgency:formData.priority,consent})});
+        const d=await r.json();if(!r.ok)throw Error(d.error||'Unable to save appointment');
+        setNotice('Request saved. Queue #'+d.queueNumber+'. Reference: '+d.id+'. Clinic staff will confirm your appointment.');
+        setWa('https://wa.me/923072027492?text='+encodeURIComponent('Appointment queue #'+d.queueNumber+'. Reference: '+d.id+'. Please confirm my appointment.'));
+      } catch(e){setNotice(e instanceof Error?e.message:'Unable to save appointment');}finally{setIsSubmitting(false);}
+      return;
+    }
     setIsSubmitting(true);
 
     // Construct WhatsApp message
@@ -86,7 +101,7 @@ const ContactForm = () => {
   };
 
   return (
-    <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+    <div className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
       <div className="text-center mb-8">
         <div className="w-16 h-16 bg-blue-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
           <ChatBubbleLeftRightIcon className="w-8 h-8 text-blue-600" />
@@ -267,10 +282,13 @@ const ContactForm = () => {
           </div>
         )}
 
+        {booking && <label className="flex items-start gap-2 text-sm text-gray-700"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to secure storage of my appointment details. Clinical notes are restricted to the doctor.</label>}
+        {notice && <p role="status" className="p-3 bg-blue-50 rounded-lg text-blue-900">{notice}</p>}
+        {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="block text-green-700 underline font-semibold">Continue on WhatsApp (optional)</a>}
         {/* Submit Button */}
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || (booking && (!!wa || !consent))}
           className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold py-4 px-6 rounded-xl transition-colors shadow-lg hover:shadow-xl flex items-center justify-center space-x-2"
         >
           {isSubmitting ? (

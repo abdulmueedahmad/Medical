@@ -1,0 +1,71 @@
+Final local API / SQLite test results
+
+> myapp@0.1.0 clinic:test
+> node --test scripts/clinic-test.mjs
+
+TAP version 13
+# (node:3925) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: clinic security and persistence workflow
+    # Subtest: anonymous blocked, origin check and login
+    ok 1 - anonymous blocked, origin check and login
+      ---
+      duration_ms: 150.449875
+      type: 'test'
+      ...
+    # Subtest: booking persisted before WhatsApp and admin cannot read private symptoms
+    ok 2 - booking persisted before WhatsApp and admin cannot read private symptoms
+      ---
+      duration_ms: 20.219435
+      type: 'test'
+      ...
+    # Subtest: only admin can approve; duplicate slot rejected
+    ok 3 - only admin can approve; duplicate slot rejected
+      ---
+      duration_ms: 5.355057
+      type: 'test'
+      ...
+    # Subtest: doctor-only patient history; encrypted storage
+    ok 4 - doctor-only patient history; encrypted storage
+      ---
+      duration_ms: 9.675452
+      type: 'test'
+      ...
+    # Subtest: FIFO, same-day duplicate prevention, concurrent requests and ordered slots
+    ok 5 - FIFO, same-day duplicate prevention, concurrent requests and ordered slots
+      ---
+      duration_ms: 18.465756
+      type: 'test'
+      ...
+    # Subtest: public review is persistent and contact details private
+    ok 6 - public review is persistent and contact details private
+      ---
+      duration_ms: 5.65466
+      type: 'test'
+      ...
+    # Subtest: FAQ mode, no private records, logout and persistent reopen
+    ok 7 - FAQ mode, no private records, logout and persistent reopen
+      ---
+      duration_ms: 62.904117
+      type: 'test'
+      ...
+    1..7
+ok 1 - clinic security and persistence workflow
+  ---
+  duration_ms: 274.283106
+  type: 'test'
+  ...
+1..1
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 434.727564
+
+Source syntax: 57 TypeScript/TSX files parsed; zero syntax errors.
+Original public assets: all 8 files match byte-for-byte.
+Original public-page price/contact/asset literals: 43 checked; no missing literals.
+Full Next.js build and actual device/browser rendering NOT verified (dependencies unavailable). MongoDB cloud transactions, AI provider, live deployment and production security audit NOT verified.

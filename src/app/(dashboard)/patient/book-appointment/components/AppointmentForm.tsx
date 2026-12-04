@@ -11,6 +11,10 @@ import {
 import React, { useState } from 'react';
 
 const AppointmentForm = () => {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [wa, setWa] = useState('');
+  const [consent, setConsent] = useState(false);
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -48,39 +52,15 @@ const AppointmentForm = () => {
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // Construct WhatsApp message
-    const message = `
-📅 *New Appointment Request*
-
-👤 *Name:* ${formData.firstName} ${formData.lastName}
-📧 *Email:* ${formData.email}
-📞 *Phone:* ${formData.phone}
-🏠 *Address:* ${formData.address}, ${formData.city}
-
-🗓️ *Preferred Date:* ${formData.preferredDate}
-⏰ *Preferred Time:* ${formData.preferredTime}
-👩‍⚕️ *Doctor:* ${formData.doctor ? formData.doctor : 'Any available doctor'}
-
-🚨 *Urgency:* ${formData.urgency}
-📝 *Symptoms:* ${formData.symptoms || 'N/A'}
-
-Sent from the appointment booking form 🏥
-`;
-
-    // Encode the message for URL
-    const encodedMessage = encodeURIComponent(message);
-
-    // Clinic WhatsApp number (without + or 0)
-    const phoneNumber = "923072027492";
-
-    // Construct WhatsApp URL
-    const whatsappURL = `https://wa.me/${phoneNumber}?text=${encodedMessage}`;
-
-    // Redirect user to WhatsApp
-    window.open(whatsappURL, "_blank");
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault(); if (busy) return; setBusy(true); setNotice(''); setWa('');
+    try {
+      const service = new URLSearchParams(window.location.search).get('service') || 'Clinic appointment';
+      const response = await fetch('/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent})});
+      const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
+      setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Pending admin approval; please wait for the clinic to confirm your time.');
+      setWa('https://wa.me/923072027492?text='+encodeURIComponent('Appointment queue #'+data.queueNumber+'. Reference: '+data.id+'. Please confirm my appointment.'));
+    } catch(error) {setNotice(error instanceof Error?error.message:'Unable to save appointment. Please try again.');} finally {setBusy(false);}
   };
 
   return (
@@ -95,7 +75,7 @@ Sent from the appointment booking form 🏥
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
+        <form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-6">
@@ -334,16 +314,19 @@ Sent from the appointment booking form 🏥
             </div>
           </div>
 
+          <label className="flex items-start gap-3 text-sm text-gray-700 mb-5"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to secure storage of my appointment and clinical information for care coordination. Clinical information is restricted to the doctor. Do not use this form for emergencies.</label>
+          {notice && <p role="status" className="my-4 rounded-lg bg-blue-50 p-4 text-blue-900">{notice}</p>}
+          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="block text-center my-4 text-green-700 font-semibold underline">Continue on WhatsApp (optional)</a>}
           {/* Submit Button */}
           <div className="text-center">
             <button
-              type="submit"
+              type="submit" disabled={busy || !!wa}
               className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-12 rounded-xl transition-colors shadow-lg hover:shadow-xl"
             >
               Book Appointment
             </button>
             <p className="text-sm text-gray-600 mt-4">
-              You will be redirected to WhatsApp for confirmation
+              Your request is saved first. The clinic will confirm the date and time; WhatsApp is available after submission.
             </p>
           </div>
         </form>

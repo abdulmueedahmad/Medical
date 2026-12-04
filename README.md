@@ -1,3 +1,7 @@
+# Clinic upgrade
+
+See [CLINIC_UPGRADE_README.md](CLINIC_UPGRADE_README.md) for setup, security, testing and hosting.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

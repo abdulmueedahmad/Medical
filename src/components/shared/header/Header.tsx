@@ -28,7 +28,8 @@ const Header = () => {
     },
     { name: 'Reviews', href: '/patient/reviews' },
     { name: 'Book Appointment', href: '/patient/book-appointment' },
-    { name: 'Contact us', href: '/patient/contact-us' }
+    { name: 'Contact us', href: '/patient/contact-us' },
+    { name: 'Staff Login', href: '/staff' }
   ];
 
   return (
@@ -94,7 +95,7 @@ const Header = () => {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden lg:flex items-center space-x-1">
+            <nav className="hidden xl:flex items-center space-x-1">
               {navigationItems.map((item) => (
                 <div key={item.name} className="relative">
                   {item.hasDropdown ? (
@@ -104,7 +105,7 @@ const Header = () => {
                       onMouseLeave={() => setIsServicesOpen(false)}
                     >
                       <button
-                        className="flex items-center space-x-1 px-4 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
+                        aria-expanded={isServicesOpen} onClick={() => setIsServicesOpen(v=>!v)} className="flex items-center space-x-1 px-4 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
                       >
                         <span>{item.name}</span>
                         <svg className={`h-4 w-4 transition-transform duration-200 ${isServicesOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -143,8 +144,8 @@ const Header = () => {
 
             {/* Mobile menu button */}
             <button 
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-2.5 text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all duration-200"
+              aria-label="Toggle navigation" aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="xl:hidden p-2.5 text-gray-600 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all duration-200"
             >
               {isMobileMenuOpen ? (
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -162,7 +163,7 @@ const Header = () => {
 
       {/* Mobile Navigation Menu */}
       {isClient && isMobileMenuOpen && (
-        <div className="lg:hidden bg-white border-b border-gray-200 shadow-lg">
+        <div className="xl:hidden max-h-[calc(100dvh-7rem)] overflow-y-auto bg-white border-b border-gray-200 shadow-lg">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-2">
             {navigationItems.map((item) => (
               <div key={item.name}>
