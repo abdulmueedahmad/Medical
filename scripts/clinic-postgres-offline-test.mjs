@@ -71,3 +71,46 @@ test('PostgreSQL routine payment safety with simulated JazzCash and Easypaisa',a
   assert.ok(stored.paymentRefEncrypted&&!JSON.stringify(stored).includes('SYNTH123456'));
  }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE;delete process.env.CLINIC_ENCRYPTION_KEY;delete process.env.CLINIC_ORIGIN}
 });
+
+test('PostgreSQL staff setup and recovery challenge safety with no external mail',async()=>{
+ // All values below are synthetic. The loopback guard at the top of this file
+ // prevents this suite from opening a hosted database.
+ const db=await store();
+ const {default:postgres}=await import('postgres');
+ const sql=postgres(process.env.DATABASE_URL,{ssl:'require',max:1,prepare:false});
+ const role='admin', emailEncrypted='synthetic-encrypted-address';
+ const challenge=(purpose)=>({role,purpose,challengeId:randomBytes(24).toString('hex'),emailEncrypted,otpHash:hash(randomBytes(32))});
+ const finish=(c,passwordHash='synthetic-password-hash')=>db.finishStaffChallenge({...c,passwordHash});
+ try{
+  assert.equal(await db.staffPassword(role),null);
+  const setup=challenge('setup');
+  assert.equal(await db.issueStaffChallenge(setup),true);
+  assert.equal(await db.issueStaffChallenge(challenge('setup')),false,'resend cooldown');
+  for(let i=0;i<5;i++)assert.equal(await finish({...setup,otpHash:hash('wrong')}),false);
+  assert.equal(await finish(setup),false,'correct code cannot bypass attempt limit');
+  assert.equal(await db.staffPassword(role),null);
+  await sql`UPDATE public.clinic_staff_challenges SET issued_at=now()-interval '61 seconds' WHERE role=${role} AND purpose='setup'`;
+  const expired=challenge('setup');assert.equal(await db.issueStaffChallenge(expired),true);
+  await sql`UPDATE public.clinic_staff_challenges SET issued_at=now()-interval '11 minutes',expires_at=now()-interval '1 second' WHERE role=${role} AND purpose='setup'`;
+  assert.equal(await finish(expired),false,'expired code cannot activate staff account');
+  const valid=challenge('setup');assert.equal(await db.issueStaffChallenge(valid),true);
+  assert.equal(await finish(expired),false,'superseded challenge cannot activate');
+  const results=await Promise.all([finish(valid),finish(valid)]);
+  assert.equal(results.filter(Boolean).length,1,'concurrent OTP consumption must be atomic');
+  assert.equal(await finish(valid),false,'consumed OTP cannot be replayed');
+  assert.equal(await db.staffPassword(role),'synthetic-password-hash');
+  assert.equal(await db.staffRecovery(role),emailEncrypted);
+  const adminSession=uuid(),doctorSession=uuid();
+  await db.insert('sessions',{id:adminSession,role:'admin',expiresAt:new Date(Date.now()+3600000).toISOString()});
+  await db.insert('sessions',{id:doctorSession,role:'doctor',expiresAt:new Date(Date.now()+3600000).toISOString()});
+  const reset=challenge('reset');
+  assert.equal(await db.issueStaffChallenge(reset),true);
+  assert.equal(await finish({...reset,otpHash:hash('wrong')},'synthetic-new-hash'),false);
+  assert.equal(await db.staffPassword(role),'synthetic-password-hash');
+  assert.equal(await finish(reset,'synthetic-new-hash'),true);
+  assert.equal(await db.staffPassword(role),'synthetic-new-hash');
+  assert.equal(await db.get('sessions',adminSession),null,'password recovery revokes old sessions');
+  assert.ok(await db.get('sessions',doctorSession),'other staff role session unaffected');
+  assert.equal(await finish(reset,'synthetic-replay'),false);
+ }finally{await sql.end({timeout:1})}
+});
