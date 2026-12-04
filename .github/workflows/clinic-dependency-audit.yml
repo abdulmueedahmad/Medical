@@ -1,0 +1,27 @@
+name: Clinic dependency security audit
+on:
+  push:
+    branches: [clinic-upgrade]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect production dependency advisories
+        run: |
+          npm audit --omit=dev --json > /tmp/clinic-prod-audit.json || true
+          node -e 'const a=require("/tmp/clinic-prod-audit.json");if(a.error||!a.metadata)throw Error("Audit unavailable");console.log(JSON.stringify({scope:"production",totals:a.metadata.vulnerabilities,advisories:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,direct:v.isDirect,range:v.range,fix:v.fixAvailable}))},null,2));if(a.metadata.vulnerabilities.high||a.metadata.vulnerabilities.critical)process.exitCode=1'
+      - name: Inspect full dependency tree
+        if: always()
+        run: |
+          npm audit --json > /tmp/clinic-all-audit.json || true
+          node -e 'const a=require("/tmp/clinic-all-audit.json");if(a.error||!a.metadata)throw Error("Audit unavailable");console.log(JSON.stringify({scope:"all",totals:a.metadata.vulnerabilities,advisories:Object.entries(a.vulnerabilities||{}).map(([name,v])=>({name,severity:v.severity,direct:v.isDirect,range:v.range,fix:v.fixAvailable}))},null,2))'
