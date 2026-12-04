@@ -32,3 +32,23 @@ Server-side role checks, separate password hashes (scrypt), opaque hashed sessio
 The existing original blue/green Tailwind colors are refined into deep medical navy (#123D59), teal (#08736D), pale blue (#EDF6FA), and white (#FFFFFF). Original logos, images, maps, contacts, services and prices are retained. The home hero now expands naturally on narrow displays; header switches to mobile navigation below 1280px; mobile menu scrolls on short viewports; small-screen forms use 16px input text; chatbot respects dynamic viewport height and safe-area insets. Existing layout is preserved except for necessary responsive adjustments.
 
 Recommended manual device checks after npm ci/build: iPhone Safari at 320/375/390/430px, Android Chrome at 360/412px, tablet portrait/landscape at 768/1024px, and desktop at 1280/1440/1920px. Test full navigation, images, maps, forms, reviews, staff queue, chatbot, virtual keyboard, orientation and zoom. These are intended test sizes, not completed browser tests. This environment did not have complete Next.js dependencies; full build, browser rendering, real devices and live MongoDB/AI are not verified.
+
+## Current release gate — 2026-12-05 (PKT)
+
+This section supersedes historical test and hosting statements above where they conflict. The `clinic-upgrade` branch is a review branch; production deployment/merge and payment-gateway integration are explicitly excluded until separately authorized (payment gateway excluded from this project).
+
+### Verified evidence (synthetic data only)
+
+- [Isolated regression](https://github.com/abdulmueedahmad/Medical/actions/runs/47434832690): browser-offline, synthetic API/crypto regression, and disposable TLS PostgreSQL transaction jobs succeeded. This is not a real-device Safari or production-data test.
+- [Backup restoration rehearsal](https://github.com/abdulmueedahmad/Medical/actions/runs/47434338273): encrypted backup, freshness check, restore and synthetic-record verification succeeded in an isolated database.
+- [Dependency candidate](https://github.com/abdulmueedahmad/Medical/actions/runs/47434468463) and [artifact application](https://github.com/abdulmueedahmad/Medical/actions/runs/47434931954) succeeded. Candidate package/config files were applied at commit `7667b37fe9e4eb45a31c15ba3f48f6f47377bdfd`. Older audit failures do not establish the post-upgrade audit result. Require a fresh exact-head lockfile install, production dependency audit, build and regression run.
+- [Previous preview](https://vercel.com/mahar-mueeds-projects/medical/8ACfJ3XcbAu2pegyADbZwyRGCnKm) was READY. [Latest dependency preview](https://vercel.com/mahar-mueeds-projects/medical/DQgBgi8Rtq7oFcf99B71sgG4kuCa) is BLOCKED with a Vercel account-configuration/collaboration error. Do not bypass the protection or promote an older build.
+
+### Before production approval
+
+- [ ] Confirm intended persistent PostgreSQL/Neon target, dedicated database credentials, TLS, and separate staging/production environments. Do not point staging at existing clinical records.
+- [ ] Verify existing encryption key continuity before any migration or production configuration. Generate setup hashes/key with `npm run clinic:bootstrap:production` only for a new empty database; never rotate/replace an existing key without a tested key migration. Keep secrets out of Git, logs and chat.
+- [ ] Configure clinic-owned encrypted backup storage, a daily scheduler, monitored failures, five-year retention and protected separate key recovery. Rehearse restore to an isolated database; do not overwrite production. `npm run clinic:backup:health` checks file metadata/freshness, not successful recovery.
+- [ ] Inventory legacy schema and counts using read-only metadata; review field mapping and duplicate handling, then test migration against authorized isolated data before any live import. Do not delete or overwrite legacy data.
+- [ ] Validate email recovery/OTP with clinic-owned sender credentials and consented test recipients; verify expiry, replay resistance and failure handling. WhatsApp links are manual unless an authorized messaging provider is configured.
+- [ ] Verify current dependency head, browser/device checks and access controls; get owner review before any production deployment. No payment gateway work is required.
