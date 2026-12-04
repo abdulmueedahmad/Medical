@@ -14,7 +14,7 @@ export function createOfflineVault({onLock=()=>{},onStatus=()=>{}}={}){
  let key=null,token=null,meta=null,epoch=0,timer=null,controller=null,syncing=false,closed=false,deadline=0;
  function lock(){epoch++;clearTimeout(timer);controller?.abort();controller=null;key=null;token=null;meta=null;deadline=0;onLock()}
  function active(){if(closed||!key||!token||!meta)throw Error('Offline vault locked');if(Date.now()>=deadline||Date.now()>=Date.parse(meta.expiresAt)){lock();throw Error('Offline authorization expired or vault locked')}return {key,token,meta,epoch}}
- function touch(){if(!key)return;deadline=Math.min(Date.now()+IDLE,Date.parse(meta.expiresAt));clearTimeout(timer);timer=setTimeout(lock,Math.max(0,deadline-Date.now()))}
+ function touch(){if(!key)return;const now=Date.now();if((deadline&&now>=deadline)||now>=Date.parse(meta.expiresAt)){lock();return}deadline=Math.min(now+IDLE,Date.parse(meta.expiresAt));clearTimeout(timer);timer=setTimeout(lock,Math.max(0,deadline-Date.now()))}
  function check(e){if(closed||e!==epoch)throw Error('Offline vault locked during operation')}
  async function sync(){
   if(syncing||!navigator.onLine||!key)return;
