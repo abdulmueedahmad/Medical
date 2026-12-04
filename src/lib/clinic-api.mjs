@@ -1,4 +1,4 @@
-import {createHash,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,createHmac,randomInt,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
 const now=()=>new Date().toISOString(), hash=s=>createHash('sha256').update(s).digest('hex');
@@ -13,6 +13,16 @@ function key(){const s=process.env.CLINIC_ENCRYPTION_KEY||'';if(!/^[0-9a-f]{64}$
 function seal(obj){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv);const b=Buffer.concat([c.update(JSON.stringify(obj)),c.final()]);return [iv,c.getAuthTag(),b].map(x=>x.toString('base64')).join('.')}
 function unseal(s){const [iv,tag,data]=s.split('.').map(x=>Buffer.from(x,'base64'));const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString())}
 function passwordOK(p,encoded){if(typeof p!=='string'||p.length>256||!encoded)return false;const [salt,h]=encoded.split(':');if(!/^[a-f0-9]{32}$/i.test(salt||'')||!/^[a-f0-9]{128}$/i.test(h||''))return false;return timingSafeEqual(scryptSync(p,salt,64),Buffer.from(h,'hex'))}
+
+function staffOtpHash(role,purpose,challengeId,otp){return createHmac('sha256',key()).update(JSON.stringify(['staff-otp',role,purpose,challengeId,otp])).digest('hex')}
+function mailConfigured(){return Boolean(process.env.CLINIC_SMTP_HOST&&process.env.CLINIC_SMTP_USER&&process.env.CLINIC_SMTP_PASSWORD&&process.env.CLINIC_EMAIL_FROM)}
+async function sendStaffCode(to,otp,purpose){
+ const {default:nodemailer}=await import('nodemailer');
+ const port=Number(process.env.CLINIC_SMTP_PORT||465);if(![465,587].includes(port))throw Error('Unsupported secure SMTP port');
+ const transport=nodemailer.createTransport({host:process.env.CLINIC_SMTP_HOST,port,secure:port===465,requireTLS:port===587,auth:{user:process.env.CLINIC_SMTP_USER,pass:process.env.CLINIC_SMTP_PASSWORD},connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
+ try{await transport.sendMail({from:process.env.CLINIC_EMAIL_FROM,to,subject:purpose==='setup'?'Verify your clinic recovery email':'Clinic password reset code',text:'Your clinic verification code is '+otp+'. It expires in 10 minutes. Do not share this code. If you did not request it, ignore this email.'})}finally{transport.close()}
+}
+
 const cookieName='clinic_session';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json',...extra}});
@@ -68,18 +78,47 @@ export async function handle(req,action){try{
  if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
  const db=await store();const b=method==='GET'?{}:await body(req);
 
- if(action==='staff-setup'&&method==='POST'){
-  await rate(db,req,'staff-setup',5,900);
+
+ if(['staff-setup-start','staff-reset-start'].includes(action)&&method==='POST'){
+  const purpose=action==='staff-setup-start'?'setup':'reset';
+  await rate(db,req,'staff-email-'+purpose,5,900);
   const role=b.role;if(!['admin','doctor'].includes(role))fail(400,'Invalid account');
-  if(!db.staffPassword||!db.createStaffPassword)fail(503,'Staff setup unavailable');
-  const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
-  if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
-  if(await db.staffPassword(role))fail(409,'Account already configured. Sign in.');
+  if(!db.issueStaffChallenge||!db.staffRecovery)fail(503,'Email verification unavailable');
+  if(!mailConfigured())fail(503,'Email verification is not configured. Contact the clinic owner.');
+  const address=email(b.recoveryEmail).toLowerCase();if(!address)fail(400,'Enter your recovery email');
+  const challengeId=randomBytes(24).toString('hex');
+  let emailEncrypted;
+  if(purpose==='setup'){
+   const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
+   if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
+   if(await db.staffPassword(role))fail(409,'Account already configured. Sign in.');
+   emailEncrypted=seal({email:address});
+  }else{
+   emailEncrypted=await db.staffRecovery(role);
+   if(!emailEncrypted||unseal(emailEncrypted).email!==address)return reply({challengeId,message:'If the email is registered, a code will be sent.'});
+  }
+  const otp=String(randomInt(0,1000000)).padStart(6,'0');
+  const issued=await db.issueStaffChallenge({role,purpose,challengeId,emailEncrypted,otpHash:staffOtpHash(role,purpose,challengeId,otp)});
+  if(!issued)fail(429,'Please wait before requesting another verification code');
+  try{await sendStaffCode(address,otp,purpose)}catch{fail(503,'Email delivery unavailable. Try again later.')}
+  return reply({challengeId,message:'If the email is registered, a code will be sent.'});
+ }
+ if(['staff-setup','staff-reset'].includes(action)&&method==='POST'){
+  const purpose=action==='staff-setup'?'setup':'reset';
+  await rate(db,req,'staff-verify-'+purpose,10,900);
+  const role=b.role;if(!['admin','doctor'].includes(role))fail(400,'Invalid account');
+  if(!db.finishStaffChallenge)fail(503,'Email verification unavailable');
+  if(purpose==='setup'){
+   const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
+   if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
+  }
   if(typeof b.password!=='string'||b.password.length<12||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase()===role)fail(400,'Choose and confirm a password of at least 12 characters');
-  key();const salt=randomBytes(16).toString('hex');const encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
-  if(!await db.createStaffPassword(role,encoded))fail(409,'Account already configured. Sign in.');
-  await audit(db,role,'initial_staff_setup','staff');
-  return reply({ok:true},201);
+  if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||typeof b.challengeId!=='string'||!/^[a-f0-9]{48}$/.test(b.challengeId))fail(400,'Invalid verification code');
+  const salt=randomBytes(16).toString('hex');const encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
+  const ok=await db.finishStaffChallenge({role,purpose,challengeId:b.challengeId,otpHash:staffOtpHash(role,purpose,b.challengeId,b.otp),passwordHash:encoded});
+  if(!ok)fail(400,'Code expired, invalid or already used. Request a new code.');
+  await audit(db,role,purpose==='setup'?'initial_staff_setup':'staff_password_reset','staff');
+  return reply({ok:true},purpose==='setup'?201:200);
  }
  if(action==='login'&&method==='POST'){await rate(db,req,'login',8,900);const role=b.role;if(!['admin','doctor'].includes(role))fail(401,'Invalid login');const stored=db.staffPassword?await db.staffPassword(role):null;const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)})}
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
