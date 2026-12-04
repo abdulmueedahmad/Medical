@@ -1,0 +1,26 @@
+name: Clinic isolated regression
+on:
+  push:
+    branches: [clinic-upgrade]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run isolated API and crypto regression tests
+        run: node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs
+      - name: Verify standalone offline workspace assets
+        run: |
+          node scripts/build-clinic-offline.mjs
+          node --check public/clinic-offline-assets/workspace.mjs
+          node --check public/clinic-offline-assets/clinic-offline-vault.mjs
+          node --check public/sw.js
