@@ -129,6 +129,51 @@ export async function handle(req,action){try{
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
  if(action==='link'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.appointmentId,80,true),p=text(b.patientId,80,true);if(!await db.get('patients',p)||!await db.get('appointments',a))fail(404,'Patient or appointment not found');const row=await db.get('appointments',a);if(row.patientId&&row.patientId!==p)fail(409,'Already linked to a different patient');if(!await db.update('appointments',a,{patientId:p},{patientId:row.patientId||''}))fail(404,'Appointment not found');await audit(db,s.role,'link_patient',a);return reply({ok:true})}
+
+ // Keep offline medical access disabled until device and browser tests are complete.
+ if(['offline-devices','offline-register','offline-revoke','offline-history-sync'].includes(action)){
+  const session=await staff(req,db,['doctor']);
+  if(process.env.CLINIC_OFFLINE_RECORDS_ENABLED!=='1'||!db.registerOfflineDevice||!db.syncOfflineHistory)fail(503,'Offline records are not enabled');
+  const uuid=v=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v))fail(400,'Invalid identifier');return v};
+  const event=(action,target)=>({id:id(),role:'doctor',action,target,createdAt:now()});
+  if(action==='offline-devices'&&method==='GET'){
+   return reply({devices:await db.listOfflineDevices()});
+  }
+  if(action==='offline-register'&&method==='POST'){
+   await rate(db,req,'offline-register',5,900);
+   const stored=await db.staffPassword('doctor');
+   if(!passwordOK(b.password,stored))fail(403,'Password confirmation failed');
+   const deviceId=id(),deviceToken=randomBytes(32).toString('hex');
+   const result=await db.registerOfflineDevice({sessionId:session.id,passwordHash:stored,deviceId,tokenHash:hash(deviceToken),label:text(b.label,80,true),auditEvent:event('offline_device_registered',deviceId)});
+   if(!result)fail(403,'Sign in again');
+   if(result.status==='limit')fail(409,'Maximum three active devices');
+   return reply({device:result.device,deviceToken},201);
+  }
+  if(action==='offline-revoke'&&method==='POST'){
+   await rate(db,req,'offline-revoke',5,900);
+   const stored=await db.staffPassword('doctor');
+   if(!passwordOK(b.password,stored))fail(403,'Password confirmation failed');
+   const deviceId=uuid(b.deviceId);
+   if(!await db.revokeOfflineDevice({sessionId:session.id,passwordHash:stored,deviceId,auditEvent:event('offline_device_revoked',deviceId)}))fail(409,'Device unavailable or already revoked');
+   return reply({ok:true});
+  }
+  if(action==='offline-history-sync'&&method==='POST'){
+   await rate(db,req,'offline-history-sync',120,60);
+   const deviceId=uuid(b.deviceId),recordId=uuid(b.recordId),patientId=uuid(b.patientId);
+   if(typeof b.deviceToken!=='string'||!/^[a-f0-9]{64}$/.test(b.deviceToken))fail(403,'Device authorization required');
+   const visitDate=date(b.visitDate,true);if(visitDate>today())fail(400,'Visit date cannot be in the future');
+   const details={visitDate,diagnosis:text(b.diagnosis,3000,true),treatment:text(b.treatment,4000),medicines:text(b.medicines,4000),operation:text(b.operation,4000),operationDate:date(b.operationDate),followUp:date(b.followUp),notes:text(b.notes,4000)};
+   const offlinePayloadHash=createHmac('sha256',key()).update(JSON.stringify(['offline-history-v1',deviceId,recordId,patientId,details])).digest('hex');
+   const record={id:recordId,patientId,createdAt:now(),details:seal(details),offlineDeviceId:deviceId,offlinePayloadHash};
+   const result=await db.syncOfflineHistory({sessionId:session.id,deviceId,deviceTokenHash:hash(b.deviceToken),record,auditEvent:event('offline_history_synced',recordId)});
+   if(result.status==='unauthorized')fail(403,'Device or session authorization expired');
+   if(result.status==='missing_patient')fail(404,'Patient not found; keep the local record');
+   if(result.status==='conflict')fail(409,'Record conflict; keep the local record for review');
+   if(!['saved','already_saved'].includes(result.status)||result.id!==recordId)fail(503,'Synchronization not confirmed');
+   return reply({id:recordId,status:result.status},result.status==='saved'?201:200);
+  }
+  fail(405,'Method not allowed');
+ }
  if(action==='history'&&method==='GET'){const s=await staff(req,db,['doctor']);const patientId=text(new URL(req.url).searchParams.get('patientId'),80,true);if(!await db.get('patients',patientId))fail(404,'Patient not found');const {items:rows,nextOffset}=await page(db,req,'records',{patientId});await audit(db,s.role,'read_history',patientId);return reply({records:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='history'&&method==='POST'){const s=await staff(req,db,['doctor']);const patientId=text(b.patientId,80,true);if(!await db.get('patients',patientId))fail(404,'Patient not found');const visitDate=date(b.visitDate,true);if(visitDate>today())fail(400,'Visit date cannot be in the future');const r={id:id(),patientId,createdAt:now(),details:seal({visitDate,diagnosis:text(b.diagnosis,3000,true),treatment:text(b.treatment,4000),medicines:text(b.medicines,4000),operation:text(b.operation,4000),operationDate:date(b.operationDate),followUp:date(b.followUp),notes:text(b.notes,4000)})};await db.insert('records',r);await audit(db,s.role,'add_history',r.id);return reply({id:r.id},201)}
  if(action==='complete'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.id,80,true);await db.queueTransaction(async tx=>{if(!await tx.update('appointments',a,{status:'completed',activeKey:null,updatedAt:now()},{status:'approved'}))fail(409,'Only approved appointments can be completed')});await audit(db,s.role,'complete_appointment',a);return reply({ok:true})}
