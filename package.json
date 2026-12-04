@@ -7,8 +7,12 @@
     "build": "node scripts/build-clinic-offline.mjs && next build --no-lint",
     "start": "next start",
     "clinic:setup": "node scripts/clinic-setup.mjs",
-    "clinic:test": "node --test scripts/clinic-test.mjs",
-    "clinic:backup": "node scripts/clinic-backup.mjs"
+    "clinic:test": "node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs",
+    "clinic:backup": "node scripts/clinic-backup.mjs",
+    "clinic:backup:postgres": "node scripts/clinic-postgres-backup.mjs",
+    "clinic:backup:health": "node scripts/clinic-backup-health.mjs",
+    "clinic:bootstrap:production": "node scripts/clinic-production-bootstrap.mjs",
+    "clinic:offline:build": "node scripts/build-clinic-offline.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
