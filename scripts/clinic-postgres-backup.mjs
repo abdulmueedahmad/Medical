@@ -1,5 +1,5 @@
 // Encrypted PostgreSQL backups. Run only on a clinic-controlled machine with pg_dump and age installed.
-// Required environment: DATABASE_URL (dedicated backup connection), CLINIC_BACKUP_RECIPIENT (age public key).
+// Required environment: CLINIC_BACKUP_DATABASE_URL (dedicated backup connection), CLINIC_BACKUP_RECIPIENT (age public key).
 // Keep the age private identity and CLINIC_ENCRYPTION_KEY separately, outside Git and the backup directory.
 // No plaintext database dump is written to disk. No patient data is printed to the terminal.
 import {spawn} from 'node:child_process';
@@ -7,12 +7,12 @@ import {mkdir,open,rename,unlink} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 import {randomBytes} from 'node:crypto';
-const url=new URL(process.env.DATABASE_URL||'');
-if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname||!url.username||!url.pathname.slice(1))throw Error('Configure a dedicated PostgreSQL backup connection');
+const url=new URL(process.env.CLINIC_BACKUP_DATABASE_URL||'');
+if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname||!url.username||!url.pathname.slice(1))throw Error('Configure CLINIC_BACKUP_DATABASE_URL with a dedicated PostgreSQL backup connection');
 const recipient=process.env.CLINIC_BACKUP_RECIPIENT||'';
 if(!/^age1[0-9a-z]{58}$/.test(recipient))throw Error('Configure the clinic age public recipient key');
-const env={PATH:process.env.PATH,HOME:process.env.HOME,PGHOST:url.hostname,PGPORT:url.port||'5432',PGUSER:decodeURIComponent(url.username),PGPASSWORD:decodeURIComponent(url.password),PGDATABASE:decodeURIComponent(url.pathname.slice(1)),PGSSLMODE:'verify-full',PGSSLROOTCERT:'system',PGCONNECT_TIMEOUT:'15'};
-const dir=resolve('backups');await mkdir(dir,{recursive:true,mode:0o700});
+const env={PATH:process.env.PATH,HOME:process.env.HOME,PGHOST:url.hostname,PGPORT:url.port||'5432',PGUSER:decodeURIComponent(url.username),PGPASSWORD:decodeURIComponent(url.password),PGDATABASE:decodeURIComponent(url.pathname.slice(1)),PGSSLMODE:'verify-full',PGSSLROOTCERT:process.env.CLINIC_BACKUP_CA_FILE||'system',PGCONNECT_TIMEOUT:'15'};
+const dir=resolve(process.env.CLINIC_BACKUP_DIR||'backups');await mkdir(dir,{recursive:true,mode:0o700});
 const dest=resolve(dir,'clinic-'+new Date().toISOString().replace(/[:.]/g,'-')+'-'+randomBytes(6).toString('hex')+'.dump.age');
 const partial=dest+'.partial';
 const file=await open(partial,'wx',0o600);
