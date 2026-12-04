@@ -65,6 +65,29 @@ async function connectPostgres(){
  await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
  }
  await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose=${purpose}`;return true});
+ // Device registration is restricted to a current doctor session and a current password.
+ root.registerOfflineDevice=async({sessionId,passwordHash,deviceId,tokenHash,label,auditEvent})=>sql.begin(async tx=>{
+ const [credential]=await tx`SELECT role FROM public.clinic_staff_credentials WHERE role='doctor' AND password_hash=${passwordHash} FOR UPDATE`;
+ if(!credential)return null;
+ const [session]=await tx`SELECT doc FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' FOR SHARE`;
+ if(!session||Date.parse(session.doc.expiresAt)<=Date.now())return null;
+ const [count]=await tx`SELECT count(*)::int AS count FROM public.clinic_offline_devices WHERE role='doctor' AND revoked_at IS NULL AND expires_at>now()`;
+ if(count.count>=3)return {status:'limit'};
+ const [device]=await tx`INSERT INTO public.clinic_offline_devices(device_id,role,token_hash,label,expires_at) VALUES (${deviceId},'doctor',${tokenHash},${label},now()+interval '7 days') RETURNING device_id,label,created_at,expires_at`;
+ await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
+ return {status:'registered',device};
+ });
+ root.listOfflineDevices=async()=>sql`SELECT device_id,label,created_at,expires_at,revoked_at FROM public.clinic_offline_devices WHERE role='doctor' ORDER BY created_at DESC LIMIT 100`;
+ root.revokeOfflineDevice=async({sessionId,passwordHash,deviceId,auditEvent})=>sql.begin(async tx=>{
+ const [credential]=await tx`SELECT role FROM public.clinic_staff_credentials WHERE role='doctor' AND password_hash=${passwordHash} FOR UPDATE`;
+ if(!credential)return false;
+ const [session]=await tx`SELECT doc FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' FOR SHARE`;
+ if(!session||Date.parse(session.doc.expiresAt)<=Date.now())return false;
+ const rows=await tx`UPDATE public.clinic_offline_devices SET revoked_at=now() WHERE role='doctor' AND device_id=${deviceId} AND revoked_at IS NULL RETURNING device_id`;
+ if(!rows.length)return false;
+ await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
+ return true;
+ });
  // Offline sync is opt-in and requires a separately provisioned device registry.
  // Only acknowledge a record after its encrypted contents and audit event commit atomically.
  root.syncOfflineHistory=async({sessionId,deviceId,deviceTokenHash,record,auditEvent})=>sql.begin(async tx=>{
