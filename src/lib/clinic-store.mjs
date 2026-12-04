@@ -65,6 +65,24 @@ async function connectPostgres(){
  await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
  }
  await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose=${purpose}`;return true});
+ // Offline sync is opt-in and requires a separately provisioned device registry.
+ // Only acknowledge a record after its encrypted contents and audit event commit atomically.
+ root.syncOfflineHistory=async({sessionId,deviceId,deviceTokenHash,record,auditEvent})=>sql.begin(async tx=>{
+ const [session]=await tx`SELECT doc FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' FOR SHARE`;
+ if(!session||Date.parse(session.doc.expiresAt)<=Date.now())return {status:'unauthorized'};
+ const [device]=await tx`SELECT device_id FROM public.clinic_offline_devices WHERE device_id=${deviceId} AND role='doctor' AND token_hash=${deviceTokenHash} AND revoked_at IS NULL AND expires_at>now() FOR UPDATE`;
+ if(!device)return {status:'unauthorized'};
+ const [patient]=await tx`SELECT id FROM public.clinic_items WHERE kind='patients' AND id=${record.patientId} FOR SHARE`;
+ if(!patient)return {status:'missing_patient'};
+ const rows=await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('records',${record.id},${tx.json(record)}) ON CONFLICT(kind,id) DO NOTHING RETURNING id`;
+ if(!rows.length){
+ const [existing]=await tx`SELECT doc FROM public.clinic_items WHERE kind='records' AND id=${record.id}`;
+ if(existing?.doc?.offlineDeviceId!==deviceId||existing?.doc?.offlinePayloadHash!==record.offlinePayloadHash||existing?.doc?.patientId!==record.patientId)return {status:'conflict'};
+ return {status:'already_saved',id:record.id};
+ }
+ await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
+ return {status:'saved',id:record.id};
+ });
  root.queueTransaction=fn=>sql.begin(async tx=>{await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;return fn(adapter(tx))});
  return root;
 }
