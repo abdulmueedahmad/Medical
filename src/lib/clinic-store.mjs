@@ -5,6 +5,8 @@ import {createRequire} from 'node:module';
 let promise;
 export async function store(){if(!promise)promise=connect().catch(e=>{promise=undefined;throw e});return promise}
 async function connect(){
+ if(process.env.DATABASE_URL)return connectPostgres();
+ if(process.env.VERCEL)throw Error('PostgreSQL configuration required on hosted deployments');
  if(process.env.MONGODB_URI){
  const {MongoClient}=await import('mongodb');const client=await new MongoClient(process.env.MONGODB_URI,{serverSelectionTimeoutMS:5000}).connect();const db=client.db(process.env.MONGODB_DB||'clinic_management_v1');
  await db.collection('appointments').createIndex({queueNumber:1},{unique:true,partialFilterExpression:{queueNumber:{$type:'number'}}});
@@ -27,4 +29,28 @@ async function connect(){
  const safe=d=>JSON.stringify(d);const root={insert:async(n,d)=>{db.prepare('INSERT INTO clinic_items VALUES(?,?,?)').run(n,d.id,safe(d));return d},get:async(n,id)=>{const r=db.prepare('SELECT doc FROM clinic_items WHERE kind=? AND id=?').get(n,id);return r?JSON.parse(r.doc):null},list:async(n,f={},limit=200,offset=0)=>db.prepare('SELECT doc FROM clinic_items WHERE kind=?'+(Object.keys(f).length?' AND '+where(f):'')+(n==='appointments'?" ORDER BY json_extract(doc,'$.queueNumber') ASC LIMIT ? OFFSET ?":" ORDER BY json_extract(doc,'$.createdAt') DESC,id DESC LIMIT ? OFFSET ?")).all(n,...Object.values(f),limit,offset).map(r=>JSON.parse(r.doc)),update:async(n,id,c,e={})=>{const r=db.prepare('UPDATE clinic_items SET doc=json_patch(doc,?) WHERE kind=? AND id=?'+(Object.keys(e).length?' AND '+where(e):'')).run(safe(c),n,id,...Object.values(e));return r.changes===1},remove:async(n,id)=>db.prepare('DELETE FROM clinic_items WHERE kind=? AND id=?').run(n,id),nextQueue:async()=>db.prepare('UPDATE clinic_queue_counter SET number=number+1 WHERE id=1 RETURNING number').get().number};
  let tail=Promise.resolve();const serialize=fn=>{const run=tail.then(fn);tail=run.catch(()=>{});return run};const outer=Object.fromEntries(Object.entries(root).map(([k,f])=>[k,(...args)=>serialize(()=>f(...args))]));outer.queueTransaction=fn=>serialize(async()=>{db.exec('BEGIN IMMEDIATE');try{const result=await fn(root);db.exec('COMMIT');return result}catch(e){db.exec('ROLLBACK');throw e}});return outer;
 }
+// PostgreSQL uses the pre-provisioned clinic tables and a limited-permission app role.
+async function connectPostgres(){
+ const {default:postgres}=await import('postgres');
+ const sql=postgres(process.env.DATABASE_URL,{ssl:'require',max:2,connect_timeout:10,idle_timeout:20,prepare:false});
+ try{
+ const [ready]=await sql`SELECT number FROM public.clinic_queue_counter WHERE id=1`;
+ if(!ready)throw Error('Clinic schema not initialized');
+ }catch(e){await sql.end({timeout:1});throw e}
+ const adapter=q=>({
+  insert:async(n,d)=>{await q`INSERT INTO public.clinic_items(kind,id,doc) VALUES (${n},${d.id},${q.json(JSON.parse(JSON.stringify(d)))})`;return d},
+  get:async(n,id)=>{const [r]=await q`SELECT doc FROM public.clinic_items WHERE kind=${n} AND id=${id}`;return r?.doc??null},
+  list:async(n,f={},limit=200,offset=0)=>{
+   const order=n==='appointments'?q`(doc->>'queueNumber')::bigint ASC`:q`doc->>'createdAt' DESC,id DESC`;
+   const rows=await q`SELECT doc FROM public.clinic_items WHERE kind=${n} AND doc @> ${q.json(f)} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`;return rows.map(r=>r.doc)
+  },
+  update:async(n,id,c,e={})=>{const rows=await q`UPDATE public.clinic_items SET doc=doc || ${q.json(JSON.parse(JSON.stringify(c)))} WHERE kind=${n} AND id=${id} AND doc @> ${q.json(e)} RETURNING id`;return rows.length===1},
+  remove:async(n,id)=>{await q`DELETE FROM public.clinic_items WHERE kind=${n} AND id=${id}`},
+  nextQueue:async()=>{const [r]=await q`UPDATE public.clinic_queue_counter SET number=number+1 WHERE id=1 RETURNING number`;const value=Number(r.number);if(!Number.isSafeInteger(value))throw Error('Queue number overflow');return value}
+ });
+ const root=adapter(sql);
+ root.queueTransaction=fn=>sql.begin(async tx=>{await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;return fn(adapter(tx))});
+ return root;
+}
+
 export const id=()=>randomUUID();
