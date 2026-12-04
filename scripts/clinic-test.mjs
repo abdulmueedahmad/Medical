@@ -56,3 +56,32 @@ test('chatbot concise answers and preview origin allowlist',async()=>{
  for(const host of ['https://attacker.vercel.app','https://medical-test.vercel.app.evil.example','http://medical-test.vercel.app','null',''])assert.equal(clinicOriginAllowed(req(host),env),false);
  assert.equal(clinicOriginAllowed(req('https://medical-test.vercel.app'),{...env,VERCEL_ENV:'production'}),false);
 });
+
+test('JazzCash simulated routine payments: authorization, duplicate reference and approval gate',async()=>{
+ process.env.CLINIC_JAZZCASH_TEST_MODE='1';
+ const call=async(action,method='GET',data,session='')=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:session,'x-real-ip':'192.0.2.99'},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ try{
+  const admin=(await call('login','POST',{role:'admin',password:'admin-test-pass'})).cookie,doctor=(await call('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;
+  assert.ok(admin&&doctor);
+  assert.equal((await call('payment-config')).data.available,true);
+  const payload={firstName:'Payment',lastName:'Test',phone:'03009999991',service:'Clinic appointment',urgency:'routine',consent:true,paymentMethod:'jazzcash'};
+  assert.equal((await call('book','POST',{...payload,urgency:'urgent'})).status,400);
+  const a=await call('book','POST',payload);assert.equal(a.status,201);assert.equal(a.data.payment.amount,2000);assert.equal(a.data.payment.test,true);assert.equal(a.data.payment.accountNumber,'');
+  assert.equal((await call('approve','POST',{id:a.data.id,status:'approved',date:future,time:'18:00'},admin)).status,409);
+  assert.equal((await call('payment-submit','POST',{id:a.data.id,token:'bad',reference:'TEST123456'})).status,403);
+  const submission={id:a.data.id,token:a.data.payment.token,reference:'TEST123456'};
+  assert.equal((await call('payment-submit','POST',submission)).status,200);
+  assert.equal((await call('payment-submit','POST',submission)).status,200);
+  const b=await call('book','POST',{...payload,phone:'03009999992'});assert.equal(b.status,201);
+  assert.equal((await call('payment-submit','POST',{id:b.data.id,token:b.data.payment.token,reference:'test-123456'})).status,409);
+  const listed=(await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===a.data.id);
+  assert.equal(listed.paymentReference,'TEST123456');assert.ok(!listed.paymentRefHash&&!listed.paymentRefEncrypted&&!listed.token);
+  const d=(await call('appointments','GET',undefined,doctor)).data.appointments.find(x=>x.id===a.data.id);assert.ok(!d.paymentReference);
+  const verify={id:a.data.id,expectedUpdatedAt:listed.updatedAt,confirmReceived:true};
+  assert.equal((await call('payment-verify','POST',verify,doctor)).status,403);
+  assert.equal((await call('payment-verify','POST',{...verify,confirmReceived:false},admin)).status,400);
+  assert.equal((await call('payment-verify','POST',verify,admin)).status,200);
+  const verified=(await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===a.data.id);
+  assert.equal(verified.paymentStatus,'verified');
+ }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE}
+});
