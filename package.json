@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-    "build": "node scripts/build-clinic-offline.mjs && next build --no-lint",
+    "build": "node scripts/build-clinic-offline.mjs && next build --webpack",
     "start": "next start",
     "clinic:setup": "node scripts/clinic-setup.mjs",
     "clinic:test": "node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs",
@@ -21,8 +21,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.20.0",
     "mongoose": "^8.19.1",
-    "next": "^15.5.29",
-    "nodemailer": "^7.0.9",
+    "next": "16.5.0",
+    "nodemailer": "10.6.3",
     "postgres": "3.4.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -40,7 +40,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "^15.5.29",
+    "eslint-config-next": "16.5.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
