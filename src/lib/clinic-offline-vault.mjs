@@ -4,6 +4,7 @@
 import {newVaultSalt,deriveVaultKey,encryptVaultRecord,decryptVaultRecord} from './clinic-offline-crypto.mjs';
 import {queueEncryptedRecord,listEncryptedRecords,acknowledgeEncryptedRecord} from './clinic-offline-store.mjs';
 const META='clinic-doctor-vault-meta-v1',IDLE=5*60*1000,AUTH_RECORD='00000000-0000-4000-8000-000000000000';
+const DIRECTORY_META='clinic-doctor-directory-v1',DIRECTORY_RECORD='00000000-0000-4000-8000-000000000001';
 const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
 function readMeta(){const raw=localStorage.getItem(META);if(!raw)return null;const m=JSON.parse(raw);if(!uuid(m.deviceId)||!Number.isFinite(Date.parse(m.expiresAt))||!m.envelope)throw Error('Invalid vault configuration');return m}
 async function api(action,data,signal){
@@ -73,6 +74,32 @@ export function createOfflineVault({onLock=()=>{},onStatus=()=>{}}={}){
    const recordId=crypto.randomUUID(),envelope=await encryptVaultRecord(a.key,a.meta.deviceId,recordId,data);
    check(a.epoch);active();await queueEncryptedRecord(a.meta.deviceId,recordId,envelope);
    if(a.epoch===epoch){onStatus({status:'queued',id:recordId});if(navigator.onLine)reconnect()}return recordId;
+  },
+  // Save only a deliberately selected, identity-verified patient directory subset.
+  // Store this separately from the visit queue so it can never be submitted as a visit.
+  async savePatientDirectory(patients){
+   const a=active();if(!navigator.onLine)throw Error('Online patient verification required');
+   if(!Array.isArray(patients)||patients.length>100)throw Error('Choose up to 100 verified patients');
+   const seen=new Set(),directory=patients.map(p=>{
+    if(!uuid(p?.id)||seen.has(p.id)||typeof p.name!=='string'||!p.name.trim()||p.name.length>160||typeof p.phone!=='string'||p.phone.length>30)throw Error('Invalid patient directory');
+    seen.add(p.id);return {id:p.id,name:p.name,phone:p.phone};
+   });
+   const response=await fetch('/api/clinic/session',{credentials:'same-origin',cache:'no-store'});
+   if(!response.ok||(await response.json()).role!=='doctor')throw Error('Doctor sign-in required');
+   check(a.epoch);active();
+   const envelope=await encryptVaultRecord(a.key,a.meta.deviceId,DIRECTORY_RECORD,{directory,savedAt:new Date().toISOString()});
+   check(a.epoch);active();
+   localStorage.setItem(DIRECTORY_META,JSON.stringify({deviceId:a.meta.deviceId,envelope}));
+  },
+  async readPatientDirectory(){
+   const a=active(),raw=localStorage.getItem(DIRECTORY_META);
+   if(!raw)return [];
+   const snapshot=JSON.parse(raw);
+   if(snapshot.deviceId!==a.meta.deviceId)throw Error('Directory belongs to a different device');
+   const decoded=await decryptVaultRecord(a.key,a.meta.deviceId,DIRECTORY_RECORD,snapshot.envelope);
+   check(a.epoch);active();
+   if(!Array.isArray(decoded.directory)||decoded.directory.length>100)throw Error('Invalid offline directory');
+   return decoded.directory;
   },
   async pendingCount(){const a=active();const rows=await listEncryptedRecords(a.meta.deviceId);check(a.epoch);return rows.length},
   touch,lock,sync,
