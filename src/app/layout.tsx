@@ -5,6 +5,7 @@ import Header from "@/components/shared/header";
 import Footer from "@/components/shared/footer";
 import PublicAnalytics from "@/components/PublicAnalytics";
 import ClinicChat from "@/components/ClinicChat";
+import Script from "next/script";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -38,6 +39,7 @@ export default function RootLayout({
         </main>
         <Footer />
         <ClinicChat />
+        <Script id="clinic-offline-registration" strategy="afterInteractive">{`if ("serviceWorker" in navigator && window.isSecureContext) { navigator.serviceWorker.register("/sw.js", {scope:"/"}).catch(function(){console.warn("Offline clinic mode unavailable")}); }`}</Script>
       </body>
     </html>
   );
