@@ -63,7 +63,7 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
  try{
   const admin=(await call('login','POST',{role:'admin',password:'admin-test-pass'})).cookie,doctor=(await call('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;
   assert.ok(admin&&doctor);
-  assert.equal((await call('payment-config')).data.available,true);
+  assert.equal((await call('payment-config')).data.available,true);assert.deepEqual((await call('payment-config')).data.methods,['jazzcash','easypaisa']);
   const payload={firstName:'Payment',lastName:'Test',phone:'03009999991',service:'Clinic appointment',urgency:'routine',consent:true,paymentMethod:'jazzcash'};
   assert.equal((await call('book','POST',{...payload,urgency:'urgent'})).status,400);
   const a=await call('book','POST',payload);assert.equal(a.status,201);assert.equal(a.data.payment.amount,2000);assert.equal(a.data.payment.test,true);assert.equal(a.data.payment.accountNumber,'');
@@ -83,5 +83,17 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
   assert.equal((await call('payment-verify','POST',verify,admin)).status,200);
   const verified=(await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===a.data.id);
   assert.equal(verified.paymentStatus,'verified');
+  const ep=await call('book','POST',{...payload,phone:'03009999993',paymentMethod:'easypaisa'});
+  assert.equal(ep.status,201);assert.equal(ep.data.payment.method,'easypaisa');assert.equal(ep.data.payment.test,true);assert.equal(ep.data.payment.amount,2000);assert.equal(ep.data.payment.accountNumber,'');
+  assert.equal((await call('approve','POST',{id:ep.data.id,status:'approved',date:future,time:'18:30'},admin)).status,409);
+  assert.equal((await call('payment-submit','POST',{id:ep.data.id,token:ep.data.payment.token,reference:'EPTEST12345'})).status,200);
+  const ep2=await call('book','POST',{...payload,phone:'03009999994',paymentMethod:'easypaisa'});assert.equal(ep2.status,201);
+  assert.equal((await call('payment-submit','POST',{id:ep2.data.id,token:ep2.data.payment.token,reference:'eptest-12345'})).status,409);
+  const epRow=(await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===ep.data.id);
+  const epVerify={id:ep.data.id,expectedUpdatedAt:epRow.updatedAt,confirmReceived:true};
+  assert.equal(epRow.paymentMethod,'easypaisa');assert.equal(epRow.paymentReference,'EPTEST12345');
+  assert.equal((await call('payment-verify','POST',epVerify,doctor)).status,403);
+  assert.equal((await call('payment-verify','POST',epVerify,admin)).status,200);
+  assert.equal((await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===ep.data.id).paymentStatus,'verified');
  }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE}
 });
