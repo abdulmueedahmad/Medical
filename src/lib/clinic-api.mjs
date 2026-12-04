@@ -131,7 +131,7 @@ export async function handle(req,action){try{
  if(action==='link'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.appointmentId,80,true),p=text(b.patientId,80,true);if(!await db.get('patients',p)||!await db.get('appointments',a))fail(404,'Patient or appointment not found');const row=await db.get('appointments',a);if(row.patientId&&row.patientId!==p)fail(409,'Already linked to a different patient');if(!await db.update('appointments',a,{patientId:p},{patientId:row.patientId||''}))fail(404,'Appointment not found');await audit(db,s.role,'link_patient',a);return reply({ok:true})}
 
  // Keep offline medical access disabled until device and browser tests are complete.
- if(['offline-devices','offline-register','offline-revoke','offline-history-sync'].includes(action)){
+ if(['offline-devices','offline-register','offline-renew','offline-revoke','offline-history-sync'].includes(action)){
   const session=await staff(req,db,['doctor']);
   if(process.env.CLINIC_OFFLINE_RECORDS_ENABLED!=='1'||!db.registerOfflineDevice||!db.syncOfflineHistory)fail(503,'Offline records are not enabled');
   const uuid=v=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v))fail(400,'Invalid identifier');return v};
@@ -148,6 +148,18 @@ export async function handle(req,action){try{
    if(!result)fail(403,'Sign in again');
    if(result.status==='limit')fail(409,'Maximum three active devices');
    return reply({device:result.device,deviceToken},201);
+  }
+  if(action==='offline-renew'&&method==='POST'){
+   if(!db.renewOfflineDevice)fail(503,'Device renewal unavailable');
+   await rate(db,req,'offline-renew',5,900);
+   const stored=await db.staffPassword('doctor');
+   if(!passwordOK(b.password,stored))fail(403,'Password confirmation failed');
+   const deviceId=uuid(b.deviceId);
+   if(typeof b.deviceToken!=='string'||!/^[a-f0-9]{64}$/.test(b.deviceToken))fail(403,'Device authorization required');
+   const result=await db.renewOfflineDevice({sessionId:session.id,passwordHash:stored,deviceId,tokenHash:hash(b.deviceToken),auditEvent:event('offline_device_renewed',deviceId)});
+   if(result.status==='limit')fail(409,'Maximum three active devices');
+   if(result.status!=='renewed')fail(403,'Device cannot be renewed. Do not delete pending local records.');
+   return reply({device:result.device});
   }
   if(action==='offline-revoke'&&method==='POST'){
    await rate(db,req,'offline-revoke',5,900);
