@@ -70,3 +70,22 @@ jobs:
       - name: Remove disposable database
         if: always()
         run: docker rm -f clinic-pg || true
+  browser-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser test tooling in disposable runner
+        run: |
+          npm ci --ignore-scripts
+          npm install --no-save --package-lock=false --ignore-scripts playwright
+          npx playwright install --with-deps chromium
+      - name: Test offline navigation and encrypted visit synchronization
+        run: |
+          node scripts/build-clinic-offline.mjs
+          node scripts/clinic-browser-offline-test.mjs
