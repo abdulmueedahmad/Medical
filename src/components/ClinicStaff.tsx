@@ -64,15 +64,16 @@ function OfflineWorkspace({patients}:{patients:Patient[]}){
  {!unlocked?<form key={formVersion} className="space-y-3" onSubmit={async e=>{
   e.preventDefault();const form=e.currentTarget,v=vault.current;if(!v)return;const data=formObject(form);setBusy(true);setMessage('');
   try{
-   if(hasVault){await v.unlock(String(data.passphrase));}
+   if(hasVault){if(data.renewPassword){await v.renew({passphrase:String(data.passphrase),password:String(data.renewPassword)});}else{await v.unlock(String(data.passphrase));}}
    else{if(data.passphrase!==data.confirmPassphrase)throw Error('Passphrases do not match');await v.enroll({password:String(data.password),passphrase:String(data.passphrase),label:String(data.label)});}
    const g=generation.current;const pending=await v.pendingCount();const saved:Pick<Patient,'id'|'name'|'phone'>[]=await v.readPatientDirectory();if(g!==generation.current)return;form.reset();setHasVault(true);setDirectory(saved);setChosen(saved.map(p=>p.id));setUnlocked(true);setCount(pending);setMessage('Vault unlocked.');
   }catch(e){setMessage(err(e))}finally{setBusy(false)}
  }}>
  {!hasVault&&<><label className="block">Clinic device label<input className={field} name="label" maxLength={80} required autoComplete="off"/></label><label className="block">Confirm doctor password<input className={field} name="password" type="password" required autoComplete="current-password"/></label></>}
  <label className="block">Separate offline passphrase<input className={field} name="passphrase" type="password" minLength={16} maxLength={256} required autoComplete="off"/></label>
+ {hasVault&&<label className="block">Renew device authorization (optional)<span className="block text-sm text-gray-600">Enter your current doctor password here only to renew an expired or soon-to-expire device. Internet and doctor sign-in required.</span><input className={field} name="renewPassword" type="password" autoComplete="current-password"/></label>}
  {!hasVault&&<label className="block">Confirm offline passphrase<input className={field} name="confirmPassphrase" type="password" minLength={16} maxLength={256} required autoComplete="off"/></label>}
- <button className={btn} disabled={busy}>{hasVault?'Unlock encrypted queue':'Authorize this clinic device'}</button>
+ <button className={btn} disabled={busy}>{hasVault?'Unlock / renew encrypted queue':'Authorize this clinic device'}</button>
  </form>:<>
  <div className="flex flex-wrap gap-3 items-center"><strong>Pending encrypted visits: {count}</strong><button className={btn} disabled={busy} onClick={()=>{vault.current?.sync().catch(()=>setMessage('Reconnect to synchronize.'))}}>Sync now</button><button className="border rounded-lg px-3 py-2" onClick={()=>vault.current?.lock()}>Lock vault</button></div>
  <form className="space-y-3 border rounded-lg p-3" onSubmit={async e=>{
