@@ -67,7 +67,21 @@ export async function handle(req,action){try{
  const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
  if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
  const db=await store();const b=method==='GET'?{}:await body(req);
- if(action==='login'&&method==='POST'){await rate(db,req,'login',8,900);const role=b.role;if(!['admin','doctor'].includes(role)||!passwordOK(b.password,process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']))fail(401,'Invalid login');key();const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)})}
+
+ if(action==='staff-setup'&&method==='POST'){
+  await rate(db,req,'staff-setup',5,900);
+  const role=b.role;if(!['admin','doctor'].includes(role))fail(400,'Invalid account');
+  if(!db.staffPassword||!db.createStaffPassword)fail(503,'Staff setup unavailable');
+  const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
+  if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
+  if(await db.staffPassword(role))fail(409,'Account already configured. Sign in.');
+  if(typeof b.password!=='string'||b.password.length<12||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase()===role)fail(400,'Choose and confirm a password of at least 12 characters');
+  key();const salt=randomBytes(16).toString('hex');const encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
+  if(!await db.createStaffPassword(role,encoded))fail(409,'Account already configured. Sign in.');
+  await audit(db,role,'initial_staff_setup','staff');
+  return reply({ok:true},201);
+ }
+ if(action==='login'&&method==='POST'){await rate(db,req,'login',8,900);const role=b.role;if(!['admin','doctor'].includes(role))fail(401,'Invalid login');const stored=db.staffPassword?await db.staffPassword(role):null;const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)})}
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
  if(action==='book'&&method==='POST'){await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');const record={id:id(),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:text(b.service,160)||'Clinic appointment',status:'pending',patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=record.phone;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment already exists for this phone number today or an earlier request is still active. Please contact the clinic.');throw e}try{const notification=await notifyStaff(record.queueNumber);await db.update('appointments',record.id,{notification})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending'},201)}
