@@ -15,20 +15,25 @@ const formObject=(form:HTMLFormElement)=>Object.fromEntries(new FormData(form));
 const err=(e:unknown)=>e instanceof Error?e.message:'Unexpected error';
 const format=(value:string)=>new Date(value).toLocaleString('en-PK',{timeZone:'Asia/Karachi'});
 export function StaffLogin(){
- const [role,setRole]=useState<Role>('admin'),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[setupCode,setSetupCode]=useState(''),[mode,setMode]=useState<'login'|'setup'|'recovery'>('login'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
- function changeMode(next:'login'|'setup'|'recovery'){setMode(next);setPassword('');setConfirmPassword('');setSetupCode('');setMessage('')}
+ const [role,setRole]=useState<Role>('admin'),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[setupCode,setSetupCode]=useState(''),[recoveryEmail,setRecoveryEmail]=useState(''),[otp,setOtp]=useState(''),[challengeId,setChallengeId]=useState(''),[mode,setMode]=useState<'login'|'setup'|'recovery'>('login'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
+ function clear(){setPassword('');setConfirmPassword('');setSetupCode('');setRecoveryEmail('');setOtp('');setChallengeId('');setMessage('')}
+ function changeMode(next:'login'|'setup'|'recovery'){clear();setMode(next)}
+ async function requestCode(){const r=await api(mode==='setup'?'staff-setup-start':'staff-reset-start',{role,setupCode,recoveryEmail});setChallengeId(r.challengeId);setOtp('');setMessage(r.message||'Check your recovery email for a verification code.')}
  return <div className="bg-gray-50 py-16 px-5"><form className={panel+' max-w-md mx-auto space-y-4'} onSubmit={async e=>{e.preventDefault();setBusy(true);setMessage('');try{
- if(mode==='setup'){if(password!==confirmPassword)throw new Error('Passwords do not match.');await api('staff-setup',{role,setupCode,password,confirmPassword});changeMode('login');setMessage('Password saved. Sign in with your new password.');}
- else if(mode==='login'){const r=await api('login',{role,password});window.location.assign('/'+r.role);}
+ if(mode==='login'){const r=await api('login',{role,password});window.location.assign('/'+r.role);}
+ else if(!challengeId){await requestCode();}
+ else{if(password!==confirmPassword)throw new Error('Passwords do not match.');await api(mode==='setup'?'staff-setup':'staff-reset',{role,setupCode,challengeId,otp,password,confirmPassword});changeMode('login');setMessage('Password saved. Sign in with your new password.');}
  }catch(e){setMessage(err(e))}finally{setBusy(false)}}}>
- <p className="text-blue-600 font-semibold">Dr. Sharif's ENT Clinic</p><h1 className="text-3xl font-bold text-gray-900">{mode==='setup'?'Create your password':mode==='recovery'?'Forgot password':'Secure staff login'}</h1>
+ <p className="text-blue-600 font-semibold">Dr. Sharif's ENT Clinic</p><h1 className="text-3xl font-bold text-gray-900">{mode==='setup'?'Create your account':mode==='recovery'?'Forgot password':'Secure staff login'}</h1>
  <p className="text-gray-600 text-sm">Restricted to authorized clinic staff.</p>
- <label className="block">Username<select className={field} disabled={busy} value={role} onChange={e=>{setRole(e.target.value as Role);setPassword('');setConfirmPassword('');setSetupCode('');setMessage('')}}><option value="admin">admin</option><option value="doctor">doctor</option></select></label>
- {mode==='recovery'?<p className="text-gray-700">Email recovery is not configured yet. Contact the clinic owner for secure account recovery.</p>:<>
- {mode==='setup'&&<label className="block">One-time setup code<input type="password" autoComplete="off" value={setupCode} onChange={e=>setSetupCode(e.target.value)} className={field} required/></label>}
- <label className="block">{mode==='setup'?'Choose password (at least 12 characters)':'Password'}<input type="password" autoComplete={mode==='setup'?'new-password':'current-password'} minLength={mode==='setup'?12:undefined} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} className={field} required/></label>
- {mode==='setup'&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
- <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait...':mode==='setup'?'Save password':'Sign in'}</button></>}
+ <label className="block">Username<select className={field} disabled={busy} value={role} onChange={e=>{clear();setRole(e.target.value as Role)}}><option value="admin">admin</option><option value="doctor">doctor</option></select></label>
+ {mode==='setup'&&<label className="block">One-time setup code<input type="password" autoComplete="off" value={setupCode} disabled={busy||!!challengeId} onChange={e=>setSetupCode(e.target.value)} className={field} required/></label>}
+ {mode!=='login'&&<label className="block">{mode==='setup'?'Choose your recovery email':'Registered recovery email'}<input type="email" autoComplete="email" maxLength={200} disabled={busy||!!challengeId} value={recoveryEmail} onChange={e=>setRecoveryEmail(e.target.value)} className={field} required/></label>}
+ {mode!=='login'&&challengeId&&<label className="block">Six-digit email verification code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value)} className={field} required/></label>}
+ {(mode==='login'||challengeId)&&<label className="block">{mode==='login'?'Password':'Choose a new password (at least 12 characters)'}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?undefined:12} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} className={field} required/></label>}
+ {mode!=='login'&&challengeId&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
+ <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait...':mode==='login'?'Sign in':challengeId?'Verify and save password':'Send verification code'}</button>
+ {mode!=='login'&&challengeId&&<button type="button" disabled={busy} className="text-blue-700 text-sm" onClick={async()=>{setBusy(true);setMessage('');try{await requestCode()}catch(e){setMessage(err(e))}finally{setBusy(false)}}}>Resend code</button>}
  {message&&<p role="status" className="text-gray-800">{message}</p>}
  <div className="flex flex-wrap gap-4 text-sm text-blue-700">{mode==='login'?<><button type="button" disabled={busy} onClick={()=>changeMode('setup')}>First-time setup</button><button type="button" disabled={busy} onClick={()=>changeMode('recovery')}>Forgot password?</button></>:<button type="button" disabled={busy} onClick={()=>changeMode('login')}>Back to sign in</button>}</div></form></div>
 }
