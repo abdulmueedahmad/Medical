@@ -1,0 +1,41 @@
+name: Apply verified clinic dependency candidate
+on:
+  push:
+    branches: [clinic-upgrade]
+    paths: ['.github/workflows/clinic-apply-tested-dependencies.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apply:
+    if: github.ref == 'refs/heads/clinic-upgrade'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: clinic-upgrade
+          fetch-depth: 0
+      - name: Download exact verified candidate and apply only dependency files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = clinic-upgrade
+          git diff --quiet cce2d9616069575b693f9f282d4db105e3695a7e HEAD -- package.json package-lock.json next.config.ts tsconfig.json
+          test "$(gh api repos/abdulmueedahmad/Medical/actions/runs/47434468463 --jq .conclusion)" = success
+          gh api repos/abdulmueedahmad/Medical/actions/artifacts/15894852683/zip > /tmp/clinic-candidate.zip
+          echo 'd317f80e79fa3fa65d799a1bd4fc3c91b4a08df608440d22e2c42e61dc656ab9  /tmp/clinic-candidate.zip' | sha256sum --check
+          for file in package.json package-lock.json next.config.ts; do
+            unzip -p /tmp/clinic-candidate.zip "$file" > "$file"
+            test -s "$file"
+          done
+          node -e 'const p=require("./package.json");if(p.dependencies.next!=="16.5.0"||p.dependencies.nodemailer!=="10.6.3")throw Error("Unexpected dependency candidate");'
+          node -e 'const fs=require("fs"),p=JSON.parse(fs.readFileSync("tsconfig.json","utf8"));p.compilerOptions.jsx="react-jsx";if(!p.include.includes(".next/dev/types/**/*.ts"))p.include.push(".next/dev/types/**/*.ts");fs.writeFileSync("tsconfig.json",JSON.stringify(p,null,2)+"\n");'
+          git add -- package.json package-lock.json next.config.ts tsconfig.json
+          git diff --cached --stat
+          git -c user.name='clinic-ci' -c user.email='clinic-ci@users.noreply.github.com' commit -m 'Apply tested zero-vulnerability production dependency candidate'
+          git push origin HEAD:refs/heads/clinic-upgrade
