@@ -23,6 +23,9 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   const [payment, setPayment] = useState<{id:string;token:string;method:'jazzcash'|'easypaisa';accountName:string;accountNumber:string;amount:number;test:boolean}|null>(null);
   const [reference,setReference] = useState('');
   const [paymentSubmitted,setPaymentSubmitted] = useState(false);
+  const [booking,setBooking] = useState<{id:string;queueNumber:number}|null>(null);
+  const [submittedReference,setSubmittedReference] = useState('');
+  useEffect(()=>{if(booking){document.getElementById('appointment-result')?.scrollIntoView({block:'start'});document.getElementById('appointment-result')?.focus({preventScroll:true});}},[booking,paymentSubmitted]);
   useEffect(()=>{
     let active=true;
     setService(paymentOnly?'Clinic appointment':new URLSearchParams(window.location.search).get('service') || 'Clinic appointment');
@@ -69,7 +72,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault(); if (busy||wa||payment) return;
+    e.preventDefault(); if (busy||booking||wa||payment) return;
     if(!consent){setConsentError(true);const box=document.getElementById('appointment-consent');box?.scrollIntoView({block:'center',behavior:'instant'});box?.focus({preventScroll:true});return;}
     setConsentError(false);setBusy(true); setNotice(''); setWa('');
     try {
@@ -77,6 +80,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
       if(paymentOnly&&(!online||!available.includes(online)||formData.urgency!=='routine'))throw Error('Select an available online payment method for a routine checkup.');
       const response = await fetch('/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent,...(online&&formData.urgency==='routine'&&service.toLowerCase()==='clinic appointment'?{paymentMethod:online}:{})})});
       const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
+      setBooking({id:data.id,queueNumber:data.queueNumber});
       if(data.payment){setPayment({id:data.id,...data.payment});setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Complete the payment steps below. Your appointment is not yet confirmed.');}
       else setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Pending admin approval; please wait for the clinic to confirm your time.');
       setWa('https://wa.me/923072027492?text='+encodeURIComponent('Appointment queue #'+data.queueNumber+'. Reference: '+data.id+'. Please confirm my appointment.'));
@@ -89,7 +93,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
     try {
       const r=await fetch('/api/clinic/payment-submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:payment.id,token:payment.token,reference})});
       const data=await r.json();if(!r.ok)throw Error(data.error||'Unable to submit payment reference');
-      setPaymentSubmitted(true);setReference('');setNotice('Payment reference submitted. Await admin verification and appointment confirmation. Do not pay again.');
+      setSubmittedReference(reference.trim());setPaymentSubmitted(true);setReference('');setNotice('Payment reference submitted. Await admin verification and appointment confirmation. Do not pay again.');
     }catch(e){setNotice(e instanceof Error?e.message:'Unable to submit reference. Contact the clinic; do not pay twice.');}finally{setBusy(false)}
   }
 
@@ -105,7 +109,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
           </p>
         </div>
 
-        <form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
+        {!booking&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-6">
@@ -354,8 +358,6 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
             {consentError&&<p id="appointment-consent-error" role="alert" className="mt-2 font-medium text-red-700">Please tick the consent checkbox above before continuing.</p>}
           </div>
           {notice && <p role="status" className="my-4 rounded-lg bg-blue-50 p-4 text-blue-900">{notice}</p>}
-          {payment&&<section className="my-5 rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3"><h3 className="text-xl font-bold text-gray-900">{payment.method==='easypaisa'?'Easypaisa':'JazzCash'} payment — PKR {payment.amount.toLocaleString('en-PK')}</h3>{payment.test?<p className="font-bold text-red-800">Preview test only. Do not transfer any money. Enter a fictional reference to test the workflow.</p>:<><p>Account holder: <strong>{payment.accountName}</strong></p><p>{payment.method==='easypaisa'?'Easypaisa':'JazzCash'} account: <strong>{payment.accountNumber}</strong></p><p>Use your {payment.method==='easypaisa'?'Easypaisa':'JazzCash'} app to transfer exactly PKR 2,000. Verify the displayed recipient before sending. Never share your PIN or OTP.</p></>}{!paymentSubmitted?<><label className="block font-medium">Transaction reference<input value={reference} onChange={e=>setReference(e.target.value)} maxLength={64} className="block w-full border rounded-lg bg-white px-3 py-2 mt-1" placeholder="Transaction ID from receipt" autoComplete="off"/></label><button type="button" disabled={busy||reference.trim().length<6} onClick={submitPayment} className="rounded-lg bg-blue-700 text-white px-4 py-3 disabled:opacity-50">Submit payment reference</button><p className="text-sm">Keep your receipt and booking reference. If you close this page or something fails, contact the clinic before paying again. No automatic refunds.</p></>:<p className="font-semibold">Reference received — awaiting admin verification.</p>}</section>}
-          {wa && <a href={wa} target="_blank" rel="noopener noreferrer" className="block text-center my-4 text-green-700 font-semibold underline">Continue on WhatsApp (optional)</a>}
           {/* Submit Button */}
           <div className="text-center">
             <button
@@ -368,7 +370,29 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
               Your request is saved first. The clinic will confirm the date and time; WhatsApp is available after submission.
             </p>
           </div>
-        </form>
+        </form>}
+        {booking&&<section id="appointment-result" tabIndex={-1} className="scroll-mt-36 rounded-2xl border border-gray-200 bg-white p-5 sm:p-8 shadow-sm space-y-5 text-gray-900">
+          <div className="rounded-xl bg-green-50 border border-green-200 p-4" role="status">
+            <h3 className="text-xl font-bold text-green-800">{paymentSubmitted?'Payment reference submitted':payment?'Booking saved — continue to payment':'Appointment request received'}</h3>
+            <p className="mt-2 text-sm text-gray-800">Queue #{booking.queueNumber} · Appointment not yet confirmed</p>
+            <p className="mt-1 text-sm break-all">Booking reference: <strong>{booking.id}</strong></p>
+            {paymentSubmitted&&<p className="mt-3 text-sm">Your reference is awaiting admin verification. Do not pay again.</p>}
+          </div>
+          {payment&&<div className="rounded-xl border border-gray-200 p-4 space-y-3">
+            <h4 className="text-lg font-bold">{payment.method==='easypaisa'?'Easypaisa':'JazzCash'} · PKR {payment.amount.toLocaleString('en-PK')}</h4>
+            {payment.test&&<p className="font-semibold text-red-800">Preview test only — no real money is transferred.</p>}
+            {paymentSubmitted?<><p className="break-all text-sm">Submitted transaction reference: <strong>{submittedReference}</strong></p><p className="font-medium text-amber-800">Pending admin verification</p><p className="text-sm text-gray-700">Keep your receipt and booking reference. The clinic will confirm your appointment after checking the payment.</p></>:<>
+              {payment.test?<p>Enter a fictional transaction reference to test the workflow.</p>:<><p>Account holder: <strong>{payment.accountName}</strong></p><p>Account number: <strong>{payment.accountNumber}</strong></p><p>Transfer exactly PKR 2,000 using your selected wallet. Verify the recipient first. Never share your PIN or OTP.</p></>}
+              <label className="block font-medium" htmlFor="payment-reference">Transaction reference</label>
+              <input id="payment-reference" value={reference} onChange={e=>setReference(e.target.value)} maxLength={64} className="block w-full border rounded-lg bg-white px-3 py-3" placeholder="Transaction ID from receipt" autoComplete="off"/>
+              <button type="button" disabled={busy||reference.trim().length<6} onClick={submitPayment} className="w-full rounded-lg bg-blue-700 text-white px-4 py-3 disabled:opacity-50">{busy?'Submitting…':'Submit payment reference'}</button>
+              <p className="text-sm text-gray-700">If you already transferred or something fails, contact the clinic before paying again. No automatic refunds.</p>
+            </>}
+          </div>}
+          {notice&&!paymentSubmitted&&<p role="status" className="rounded-lg bg-blue-50 p-3 text-blue-900">{notice}</p>}
+          {wa&&(!payment||paymentSubmitted)&&<a href={wa} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-green-600 p-3 text-center text-green-700 font-semibold">Contact clinic on WhatsApp (optional)</a>}
+          {(!payment||paymentSubmitted)&&<a href="/patient" className="block text-center text-blue-700 font-medium underline">Return to home</a>}
+        </section>}
       </div>
     </section>
   );
