@@ -25,9 +25,30 @@ async function page(db,req,kind,filter={}){const raw=new URL(req.url).searchPara
 function publicReview(r){return {id:r.id,name:r.name,rating:r.rating,comment:r.comment,date:r.createdAt,service:r.service,verified:false,status:r.status}}
 function appointment(r,role){const {clinical,patientId,activeKey,dayKey,...safe}=r;return role==='doctor'?{...safe,patientId,...unseal(clinical)}:safe}
 async function body(req){const raw=await req.text();if(raw.length>24000)fail(413,'Request too large');try{const d=JSON.parse(raw);if(!d||typeof d!=='object'||Array.isArray(d))throw Error();return d}catch{fail(400,'Invalid JSON')}}
+// Trust exact configured and Vercel-provided origins, never arbitrary request headers.
+export function clinicOriginAllowed(req,env=process.env){
+ const origin=req.headers.get('origin');
+ if(!origin||origin==='null')return false;
+ const normalized=(value,httpsOnly=false)=>{try{const u=new URL(value);if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||!['http:','https:'].includes(u.protocol)||(httpsOnly&&u.protocol!=='https:'))return null;return u.origin}catch{return null}};
+ if(normalized(origin)!==origin)return false;
+ const allowed=new Set();
+ const configured=normalized(env.CLINIC_ORIGIN,Boolean(env.VERCEL));
+ if(configured)allowed.add(configured);
+ if(env.VERCEL&&env.VERCEL_ENV==='preview'){
+   for(const hostname of [env.VERCEL_URL,env.VERCEL_BRANCH_URL]){
+     if(typeof hostname==='string'&&/^[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.vercel\.app$/i.test(hostname)){
+       const trusted=normalized('https://'+hostname,true);
+       if(trusted)allowed.add(trusted);
+     }
+   }
+ }
+ if(!env.VERCEL&&!env.CLINIC_ORIGIN){const local=new URL(req.url);if(['localhost','127.0.0.1','[::1]'].includes(local.hostname))allowed.add(local.origin)}
+ return allowed.has(origin);
+}
+
 export async function handle(req,action){try{
  const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
- if(method!=='GET'){const origin=req.headers.get('origin');const expected=process.env.CLINIC_ORIGIN||new URL(req.url).origin;if(!origin||origin!==expected)fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
+ if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
  const db=await store();const b=method==='GET'?{}:await body(req);
  if(action==='login'&&method==='POST'){await rate(db,req,'login',8,900);const role=b.role;if(!['admin','doctor'].includes(role)||!passwordOK(b.password,process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']))fail(401,'Invalid login');key();const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)})}
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
