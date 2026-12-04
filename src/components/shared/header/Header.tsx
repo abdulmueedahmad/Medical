@@ -28,6 +28,7 @@ const Header = () => {
     },
     { name: 'Reviews', href: '/patient/reviews' },
     { name: 'Book Appointment', href: '/patient/book-appointment' },
+    { name: 'Online Payment', href: '/patient/online-payment' },
     { name: 'Contact us', href: '/patient/contact-us' },
     { name: 'Staff Login', href: '/staff' }
   ];
@@ -95,7 +96,7 @@ const Header = () => {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden xl:flex items-center space-x-1">
+            <nav className="hidden xl:flex items-center gap-1">
               {navigationItems.map((item) => (
                 <div key={item.name} className="relative">
                   {item.hasDropdown ? (
@@ -105,7 +106,7 @@ const Header = () => {
                       onMouseLeave={() => setIsServicesOpen(false)}
                     >
                       <button
-                        aria-expanded={isServicesOpen} onClick={() => setIsServicesOpen(v=>!v)} className="flex items-center space-x-1 px-4 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
+                        aria-expanded={isServicesOpen} onClick={() => setIsServicesOpen(v=>!v)} className="flex items-center space-x-1 px-2.5 py-2 text-gray-700 whitespace-nowrap hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
                       >
                         <span>{item.name}</span>
                         <svg className={`h-4 w-4 transition-transform duration-200 ${isServicesOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -133,7 +134,7 @@ const Header = () => {
                   ) : (
                     <a
                       href={item.href}
-                      className="px-4 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200 inline-block"
+                      className="px-2.5 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200 inline-block whitespace-nowrap"
                     >
                       {item.name}
                     </a>
