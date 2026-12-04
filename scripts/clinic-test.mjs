@@ -97,3 +97,14 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
   assert.equal((await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===ep.data.id).paymentStatus,'verified');
  }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE}
 });
+
+test('request size is enforced on bytes and payment is unavailable without encryption',async()=>{
+ const request=(body,extra={})=>new Request('http://localhost:3000/api/clinic/book',{method:'POST',headers:{origin:'http://localhost:3000','Content-Type':'application/json',...extra},body});
+ assert.equal((await handle(request(JSON.stringify({padding:'x'.repeat(25000)})),'book')).status,413);
+ assert.equal((await handle(request(JSON.stringify({padding:'é'.repeat(13000)})),'book')).status,413);
+ assert.equal((await handle(request('{}',{'content-length':'25001'}),'book')).status,413);
+ assert.equal((await handle(request('not-json'),'book')).status,400);
+ const encryption=process.env.CLINIC_ENCRYPTION_KEY;
+ process.env.CLINIC_JAZZCASH_TEST_MODE='1';delete process.env.CLINIC_ENCRYPTION_KEY;
+ try{const r=await handle(new Request('http://localhost:3000/api/clinic/payment-config'),'payment-config');assert.equal((await r.json()).available,false)}finally{process.env.CLINIC_ENCRYPTION_KEY=encryption;delete process.env.CLINIC_JAZZCASH_TEST_MODE}
+});

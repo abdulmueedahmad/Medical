@@ -2,7 +2,7 @@ import AppointmentForm from '../book-appointment/components/AppointmentForm';
 import type {Metadata} from 'next';
 export const metadata:Metadata={title:'Online Payment | Dr. Sharif ENT Clinic',description:'Book a routine in-person checkup and pay online with JazzCash or Easypaisa.'};
 export default function OnlinePaymentPage(){
- return <main className="min-h-screen bg-white text-gray-900">
+ return <div className="min-h-screen bg-white text-gray-900">
   <section className="bg-gradient-to-r from-green-700 to-emerald-800 text-white py-14 px-5">
    <div className="max-w-5xl mx-auto space-y-4">
     <p className="font-medium text-green-100">Patient services</p>
@@ -21,5 +21,5 @@ export default function OnlinePaymentPage(){
    <a className="text-green-700 underline font-medium" href="/patient/book-appointment">Book without online payment</a>
   </section>
   <AppointmentForm paymentOnly/>
- </main>
+ </div>
 }

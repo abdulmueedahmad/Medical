@@ -3,7 +3,6 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Header from "@/components/shared/header";
 import Footer from "@/components/shared/footer";
-import PublicAnalytics from "@/components/PublicAnalytics";
 import ClinicChat from "@/components/ClinicChat";
 import Script from "next/script";
 
@@ -32,7 +31,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <PublicAnalytics />
+        {/* Third-party analytics disabled on the clinic site until a privacy-reviewed consent mechanism exists. */}
         <Header />
         <main className="min-h-screen">
           {children}
