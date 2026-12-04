@@ -84,6 +84,22 @@ async function connectPostgres(){
  await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
  return {status:'registered',device};
  });
+ // Renew expired but not revoked devices. Preserve their ID so pending visits retain idempotency.
+ root.renewOfflineDevice=async({sessionId,passwordHash,deviceId,tokenHash,auditEvent})=>sql.begin(async tx=>{
+ const [credential]=await tx`SELECT role FROM public.clinic_staff_credentials WHERE role='doctor' AND password_hash=${passwordHash} FOR UPDATE`;
+ if(!credential)return {status:'unauthorized'};
+ const [session]=await tx`SELECT doc FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' FOR SHARE`;
+ if(!session||Date.parse(session.doc.expiresAt)<=Date.now())return {status:'unauthorized'};
+ const [device]=await tx`SELECT device_id,expires_at FROM public.clinic_offline_devices WHERE device_id=${deviceId} AND role='doctor' AND token_hash=${tokenHash} AND revoked_at IS NULL FOR UPDATE`;
+ if(!device)return {status:'unauthorized'};
+ if(Date.parse(device.expires_at)<=Date.now()){
+ const [count]=await tx`SELECT count(*)::int AS count FROM public.clinic_offline_devices WHERE role='doctor' AND revoked_at IS NULL AND expires_at>now()`;
+ if(count.count>=3)return {status:'limit'};
+ }
+ const [updated]=await tx`UPDATE public.clinic_offline_devices SET expires_at=now()+interval '7 days' WHERE device_id=${deviceId} RETURNING device_id,label,expires_at`;
+ await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
+ return {status:'renewed',device:updated};
+ });
  root.listOfflineDevices=async()=>sql`SELECT device_id,label,created_at,expires_at,revoked_at FROM public.clinic_offline_devices WHERE role='doctor' ORDER BY created_at DESC LIMIT 100`;
  root.revokeOfflineDevice=async({sessionId,passwordHash,deviceId,auditEvent})=>sql.begin(async tx=>{
  const [credential]=await tx`SELECT role FROM public.clinic_staff_credentials WHERE role='doctor' AND password_hash=${passwordHash} FOR UPDATE`;
