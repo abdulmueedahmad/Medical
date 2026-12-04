@@ -63,6 +63,13 @@ async function connectPostgres(){
  }else{
  const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND recovery_verified_at IS NOT NULL AND recovery_email_encrypted=${row.email_encrypted} RETURNING role`;if(!changed.length)return false;
  await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
+ // Password recovery invalidates offline device authorization as well as online sessions.
+ // Older installations may not have the optional offline registry provisioned yet.
+ if(role==='doctor'){
+  const [registry]=await tx`SELECT to_regclass('public.clinic_offline_devices') AS name`;
+  if(registry?.name)await tx`UPDATE public.clinic_offline_devices SET revoked_at=now() WHERE role='doctor' AND revoked_at IS NULL`;
+ }
+
  }
  await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose=${purpose}`;return true});
  // Device registration is restricted to a current doctor session and a current password.
