@@ -108,3 +108,16 @@ test('request size is enforced on bytes and payment is unavailable without encry
  process.env.CLINIC_JAZZCASH_TEST_MODE='1';delete process.env.CLINIC_ENCRYPTION_KEY;
  try{const r=await handle(new Request('http://localhost:3000/api/clinic/payment-config'),'payment-config');assert.equal((await r.json()).available,false)}finally{process.env.CLINIC_ENCRYPTION_KEY=encryption;delete process.env.CLINIC_JAZZCASH_TEST_MODE}
 });
+
+test('production intake stays closed until all owner-controlled launch gates are satisfied',async()=>{
+ const {clinicLiveIntakeReady}=await import('../src/lib/clinic-api.mjs');
+ const verified={staffPassword:async()=> 'synthetic-hash',staffRecovery:async()=> 'synthetic-verified-recovery'};
+ const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test'};
+ assert.equal(await clinicLiveIntakeReady(verified,env),true);
+ for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),false);
+ assert.equal(await clinicLiveIntakeReady({staffPassword:async role=>role==='admin'?'synthetic':null,staffRecovery:async()=> 'synthetic'},env),false);
+ assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:async role=>role==='doctor'?null:'synthetic'},env),false);
+ assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
+ assert.equal(await clinicLiveIntakeReady({}, {NODE_ENV:'production'}),false);
+});
