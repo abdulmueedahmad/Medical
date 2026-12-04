@@ -66,7 +66,7 @@ function OfflineWorkspace({patients}:{patients:Patient[]}){
   try{
    if(hasVault){await v.unlock(String(data.passphrase));}
    else{if(data.passphrase!==data.confirmPassphrase)throw Error('Passphrases do not match');await v.enroll({password:String(data.password),passphrase:String(data.passphrase),label:String(data.label)});}
-   const g=generation.current;const pending=await v.pendingCount();const saved=await v.readPatientDirectory();if(g!==generation.current)return;form.reset();setHasVault(true);setDirectory(saved);setChosen(saved.map(p=>p.id));setUnlocked(true);setCount(pending);setMessage('Vault unlocked.');
+   const g=generation.current;const pending=await v.pendingCount();const saved:Pick<Patient,'id'|'name'|'phone'>[]=await v.readPatientDirectory();if(g!==generation.current)return;form.reset();setHasVault(true);setDirectory(saved);setChosen(saved.map(p=>p.id));setUnlocked(true);setCount(pending);setMessage('Vault unlocked.');
   }catch(e){setMessage(err(e))}finally{setBusy(false)}
  }}>
  {!hasVault&&<><label className="block">Clinic device label<input className={field} name="label" maxLength={80} required autoComplete="off"/></label><label className="block">Confirm doctor password<input className={field} name="password" type="password" required autoComplete="current-password"/></label></>}
@@ -77,7 +77,7 @@ function OfflineWorkspace({patients}:{patients:Patient[]}){
  <div className="flex flex-wrap gap-3 items-center"><strong>Pending encrypted visits: {count}</strong><button className={btn} disabled={busy} onClick={()=>{vault.current?.sync().catch(()=>setMessage('Reconnect to synchronize.'))}}>Sync now</button><button className="border rounded-lg px-3 py-2" onClick={()=>vault.current?.lock()}>Lock vault</button></div>
  <form className="space-y-3 border rounded-lg p-3" onSubmit={async e=>{
   e.preventDefault();const v=vault.current;if(!v)return;const g=generation.current;setBusy(true);
-  try{const selected=patients.filter(p=>chosen.includes(p.id));if(selected.length!==chosen.length)throw Error('Refresh the online patient directory before saving');await v.savePatientDirectory(selected);const saved=await v.readPatientDirectory();if(g===generation.current){setDirectory(saved);setMessage('Selected patient directory encrypted and saved on this device.')}}catch(e){if(g===generation.current)setMessage(err(e))}finally{setBusy(false)}
+  try{const selected=patients.filter(p=>chosen.includes(p.id));if(selected.length!==chosen.length)throw Error('Refresh the online patient directory before saving');await v.savePatientDirectory(selected);const saved:Pick<Patient,'id'|'name'|'phone'>[]=await v.readPatientDirectory();if(g===generation.current){setDirectory(saved);setMessage('Selected patient directory encrypted and saved on this device.')}}catch(e){if(g===generation.current)setMessage(err(e))}finally{setBusy(false)}
  }}>
  <h3 className="font-semibold">Select patients for offline access</h3>
  <p className="text-sm text-gray-600">Select only patients whose identity you have verified and whose visits require offline access. Maximum 100. This replaces the previous directory snapshot but does not delete queued visits.</p>
