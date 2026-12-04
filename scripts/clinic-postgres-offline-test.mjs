@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+// Only the disposable CI database is allowed; never connect this suite to hosted data.
+const u=new URL(process.env.DATABASE_URL||'postgres://invalid.invalid/');
+if(process.env.VERCEL||u.hostname!=='127.0.0.1'||u.pathname!=='/clinic_test'||process.env.CLINIC_SYNTHETIC_POSTGRES!=='1')throw Error('Disposable loopback clinic_test database required');
+const {store}=await import('../src/lib/clinic-store.mjs');
+const uuid=()=>randomUUID(), hash=v=>createHash('sha256').update(v).digest('hex');
+const event=(action,target)=>({id:uuid(),role:'doctor',action,target,createdAt:new Date().toISOString()});
+test('PostgreSQL offline transaction safety with synthetic records',async()=>{
+ const db=await store(),sessionId=uuid(),patientId=uuid(),deviceId=uuid(),tokenHash=hash(randomBytes(32)),passwordHash='synthetic-hash-only';
+ assert.equal(await db.createStaffPassword('doctor',passwordHash),true);
+ await db.insert('sessions',{id:sessionId,role:'doctor',expiresAt:new Date(Date.now()+3600000).toISOString()});
+ await db.insert('patients',{id:patientId,createdAt:new Date().toISOString()});
+ const args={sessionId,passwordHash,deviceId,tokenHash,label:'Synthetic device',auditEvent:event('register',deviceId)};
+ assert.equal(await db.registerOfflineDevice({...args,passwordHash:'wrong'}),null);
+ assert.equal((await db.registerOfflineDevice(args)).status,'registered');
+ const record={id:uuid(),patientId,createdAt:new Date().toISOString(),details:'synthetic-encrypted-placeholder',offlineDeviceId:deviceId,offlinePayloadHash:hash('synthetic')};
+ const sync={sessionId,deviceId,deviceTokenHash:tokenHash,record,auditEvent:event('sync',record.id)};
+ assert.equal((await db.syncOfflineHistory({...sync,deviceTokenHash:hash('incorrect')})).status,'unauthorized');
+ assert.equal((await db.syncOfflineHistory({...sync,record:{...record,patientId:uuid()}})).status,'missing_patient');
+ const results=await Promise.all([db.syncOfflineHistory(sync),db.syncOfflineHistory({...sync,auditEvent:event('sync',record.id)})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),['already_saved','saved']);
+ assert.equal((await db.list('records',{patientId})).length,1);
+ assert.equal((await db.syncOfflineHistory({...sync,record:{...record,offlinePayloadHash:hash('conflict')}})).status,'conflict');
+ assert.equal((await db.renewOfflineDevice({...args,auditEvent:event('renew',deviceId)})).status,'renewed');
+ assert.equal(await db.revokeOfflineDevice({...args,auditEvent:event('revoke',deviceId)}),true);
+ assert.equal((await db.syncOfflineHistory(sync)).status,'unauthorized');
+ assert.equal((await db.renewOfflineDevice({...args,auditEvent:event('renew',deviceId)})).status,'unauthorized');
+ assert.equal((await db.list('records',{patientId})).length,1);
+});
