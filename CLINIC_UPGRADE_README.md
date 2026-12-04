@@ -52,3 +52,21 @@ This section supersedes historical test and hosting statements above where they 
 - [ ] Inventory legacy schema and counts using read-only metadata; review field mapping and duplicate handling, then test migration against authorized isolated data before any live import. Do not delete or overwrite legacy data.
 - [ ] Validate email recovery/OTP with clinic-owned sender credentials and consented test recipients; verify expiry, replay resistance and failure handling. WhatsApp links are manual unless an authorized messaging provider is configured.
 - [ ] Verify current dependency head, browser/device checks and access controls; get owner review before any production deployment. No payment gateway work is required.
+
+## Payment and release update — routine checkup
+
+The owner requested optional **JazzCash and Easypaisa** payments at a fixed PKR 2,000 for routine in-person checkups. This supersedes the earlier payment-exclusion instruction. No automatic gateway, merchant API, QR code, or automatic refunds are implemented. Production-only account configuration is stored in Vercel; never put account settings in Git. Preview uses simulated accounts and cannot instruct a real transfer.
+
+The patient creates a booking before transferring; the payment reference is submitted using a booking-bound token, encrypted at rest, and checked for duplicate references within the selected provider. An authenticated admin must verify the exact transfer against the receiving wallet before either staff role can approve the paid appointment. Keep the original receipt; a lost submission page, incorrect payment, or cancellation requires contacting the clinic. Existing FIFO queue rules still apply. Admin should resolve stalled unpaid requests promptly; no automatic expiry/refund is configured.
+
+Verified on the dual-provider commit: [security audit](https://github.com/abdulmueedahmad/Medical/actions/runs/47437943578), [regression](https://github.com/abdulmueedahmad/Medical/actions/runs/47437943624), and [preview build](https://vercel.com/mahar-mueeds-projects/medical/49mjkZ9oUq58UmrJDntBU5bZTy19). New changes require fresh CI results.
+
+### Owner-controlled release gates
+
+- Production PostgreSQL and preview PostgreSQL are separate. The production clinic-items and staff-credentials tables were empty at the last read-only inspection. Do not assume legacy MongoDB is empty: Atlas access is blocked, so no migration has been performed.
+- On a clinic-controlled device generate the production encryption key and one-time staff setup hashes with `npm run clinic:bootstrap:production` only after confirming the new database remains empty. Store key backup offline and transfer secrets directly into Vercel sensitive production variables. Do not send setup codes or encryption keys in chat or commit them.
+- Configure `CLINIC_SMTP_HOST`, `CLINIC_SMTP_USER`, `CLINIC_SMTP_PASSWORD`, `CLINIC_EMAIL_FROM`, optional `CLINIC_SMTP_PORT` (465 or 587). Test first-time setup and recovery with consenting staff in a separate test environment. Live payment is disabled until a production admin credential exists.
+- Verify receiving wallet ownership and account details, obtain owner consent for accepting payments, agree on cancellations/refunds and reconciliation, and perform a supervised real transfer only with separately authorized funds. Do not send money from CI or preview.
+- Activate the encrypted backup timer on a clinic-owned host using `bash ops/install-clinic-backup-timer.sh`. Verify independent storage, key recovery, alert monitoring and five-year retention. A successful synthetic restore is not a live backup.
+- If offline production records are required, review and apply the additive release schema and app-role grants after backup; keep offline access disabled otherwise. Do not run synthetic schema on production.
+- Obtain owner approval of the final preview and production deployment. Never promote a preview built against the preview database configuration.

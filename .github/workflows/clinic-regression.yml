@@ -24,6 +24,8 @@ jobs:
           node --check public/clinic-offline-assets/workspace.mjs
           node --check public/clinic-offline-assets/clinic-offline-vault.mjs
           node --check public/sw.js
+          bash -n ops/install-clinic-backup-timer.sh
+          node --check scripts/clinic-legacy-inventory.mjs
   postgres-offline:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -61,7 +63,7 @@ jobs:
             sleep 1
           done
           if [ "$ready" -ne 1 ]; then docker logs clinic-pg; exit 1; fi
-      - name: Test offline PostgreSQL transactions
+      - name: Test offline and payment PostgreSQL transactions
         env:
           DATABASE_URL: postgres://postgres:synthetic_ci_only@127.0.0.1:5432/clinic_test
           CLINIC_SYNTHETIC_POSTGRES: '1'

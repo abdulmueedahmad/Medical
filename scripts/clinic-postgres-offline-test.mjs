@@ -29,3 +29,45 @@ test('PostgreSQL offline transaction safety with synthetic records',async()=>{
  assert.equal((await db.renewOfflineDevice({...args,auditEvent:event('renew',deviceId)})).status,'unauthorized');
  assert.equal((await db.list('records',{patientId})).length,1);
 });
+
+test('PostgreSQL routine payment safety with simulated JazzCash and Easypaisa',async()=>{
+ // Explicitly enable simulation for this isolated loopback database only.
+ process.env.CLINIC_JAZZCASH_TEST_MODE='1';
+ process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
+ process.env.CLINIC_ORIGIN='http://localhost:3000';
+ const {handle}=await import('../src/lib/clinic-api.mjs');
+ const db=await store(),adminToken=randomBytes(32).toString('hex'),doctorToken=randomBytes(32).toString('hex');
+ for(const [role,token] of [['admin',adminToken],['doctor',doctorToken]])await db.insert('sessions',{id:hash(token),role,expiresAt:new Date(Date.now()+3600000).toISOString()});
+ const request=async(action,method='GET',data,token='')=>{
+  const response=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:token?'clinic_session='+token:'','x-real-ip':'192.0.2.123'},...(data?{body:JSON.stringify(data)}:{})}),action);
+  return {status:response.status,data:await response.json()};
+ };
+ try{
+  const config=await request('payment-config');assert.deepEqual(config.data.methods,['jazzcash','easypaisa']);
+  const book=async(method,phone)=>{const r=await request('book','POST',{firstName:'Synthetic',lastName:'Payment',phone,service:'Clinic appointment',urgency:'routine',consent:true,paymentMethod:method});assert.equal(r.status,201,JSON.stringify(r.data));assert.equal(r.data.payment.test,true);assert.equal(r.data.payment.amount,2000);assert.equal(r.data.payment.accountNumber,'');assert.equal(r.data.payment.method,method);return r.data};
+  const jc=await book('jazzcash','03009999001'),ep=await book('easypaisa','03009999002'),duplicate=await book('easypaisa','03009999003');
+  const approve=(id,time,token=adminToken)=>request('approve','POST',{id,status:'approved',date:'2099-01-01',time},token);
+  assert.equal((await approve(jc.id,'16:00')).status,409);
+  const submit=(row,reference)=>request('payment-submit','POST',{id:row.id,token:row.payment.token,reference});
+  assert.equal((await submit(jc,'SYNTH123456')).status,200);
+  const race=await Promise.all([submit(ep,'SYNTH123456'),submit(duplicate,'synth-123456')]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  const winner=race[0].status===200?ep:duplicate, loser=race[0].status===200?duplicate:ep;
+  assert.equal((await submit(loser,'SYNTH654321')).status,200);
+  const rows=(await request('appointments','GET',undefined,adminToken)).data.appointments;
+  const doctorRows=(await request('appointments','GET',undefined,doctorToken)).data.appointments;
+  for(const row of [jc,winner,loser]){
+   const listed=rows.find(x=>x.id===row.id);assert.ok(listed.paymentReference);assert.ok(!listed.paymentRefEncrypted&&!listed.paymentRefHash);
+   assert.ok(!doctorRows.find(x=>x.id===row.id).paymentReference);
+   const verify={id:row.id,expectedUpdatedAt:listed.updatedAt,confirmReceived:true};
+   assert.equal((await request('payment-verify','POST',verify,doctorToken)).status,403);
+   assert.equal((await request('payment-verify','POST',verify,adminToken)).status,200);
+   assert.equal((await request('payment-verify','POST',verify,adminToken)).status,409);
+  }
+  assert.equal((await approve(jc.id,'16:00')).status,200);
+  assert.equal((await approve(ep.id,'16:30')).status,200);
+  assert.equal((await approve(duplicate.id,'17:00')).status,200);
+  const stored=await db.get('appointments',jc.id);
+  assert.ok(stored.paymentRefEncrypted&&!JSON.stringify(stored).includes('SYNTH123456'));
+ }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE;delete process.env.CLINIC_ENCRYPTION_KEY;delete process.env.CLINIC_ORIGIN}
+});
