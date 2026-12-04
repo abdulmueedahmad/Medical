@@ -42,13 +42,14 @@ export function StaffLogin(){
 // Only mount this workspace inside an authenticated doctor dashboard, after the server enables offline devices.
 function OfflineWorkspace({patients}:{patients:Patient[]}){
  const [available,setAvailable]=useState(false),[hasVault,setHasVault]=useState(false),[unlocked,setUnlocked]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[count,setCount]=useState(0),[formVersion,setFormVersion]=useState(0);
+ const [directory,setDirectory]=useState<Pick<Patient,'id'|'name'|'phone'>[]>([]),[chosen,setChosen]=useState<string[]>([]);
  const vault=useRef<ReturnType<typeof createOfflineVault>|null>(null);
  const generation=useRef(0);
  useEffect(()=>{
   let mounted=true;
   api('offline-devices').then(()=>{
    if(!mounted)return;
-   const v=createOfflineVault({onLock:()=>{if(mounted){generation.current++;setUnlocked(false);setFormVersion(n=>n+1);setCount(0)}},onStatus:()=>{
+   const v=createOfflineVault({onLock:()=>{if(mounted){generation.current++;setUnlocked(false);setFormVersion(n=>n+1);setCount(0);setDirectory([]);setChosen([])}},onStatus:()=>{
     if(!mounted)return;setMessage('Offline queue updated. Records remain encrypted until the server confirms synchronization.');
     vault.current?.pendingCount().then(n=>{if(mounted)setCount(n)}).catch(()=>{});
    }});
@@ -65,7 +66,7 @@ function OfflineWorkspace({patients}:{patients:Patient[]}){
   try{
    if(hasVault){await v.unlock(String(data.passphrase));}
    else{if(data.passphrase!==data.confirmPassphrase)throw Error('Passphrases do not match');await v.enroll({password:String(data.password),passphrase:String(data.passphrase),label:String(data.label)});}
-   const pending=await v.pendingCount();form.reset();setHasVault(true);setUnlocked(true);setCount(pending);setMessage('Vault unlocked.');
+   const g=generation.current;const pending=await v.pendingCount();const saved=await v.readPatientDirectory();if(g!==generation.current)return;form.reset();setHasVault(true);setDirectory(saved);setChosen(saved.map(p=>p.id));setUnlocked(true);setCount(pending);setMessage('Vault unlocked.');
   }catch(e){setMessage(err(e))}finally{setBusy(false)}
  }}>
  {!hasVault&&<><label className="block">Clinic device label<input className={field} name="label" maxLength={80} required autoComplete="off"/></label><label className="block">Confirm doctor password<input className={field} name="password" type="password" required autoComplete="current-password"/></label></>}
@@ -74,11 +75,20 @@ function OfflineWorkspace({patients}:{patients:Patient[]}){
  <button className={btn} disabled={busy}>{hasVault?'Unlock encrypted queue':'Authorize this clinic device'}</button>
  </form>:<>
  <div className="flex flex-wrap gap-3 items-center"><strong>Pending encrypted visits: {count}</strong><button className={btn} disabled={busy} onClick={()=>{vault.current?.sync().catch(()=>setMessage('Reconnect to synchronize.'))}}>Sync now</button><button className="border rounded-lg px-3 py-2" onClick={()=>vault.current?.lock()}>Lock vault</button></div>
+ <form className="space-y-3 border rounded-lg p-3" onSubmit={async e=>{
+  e.preventDefault();const v=vault.current;if(!v)return;const g=generation.current;setBusy(true);
+  try{const selected=patients.filter(p=>chosen.includes(p.id));if(selected.length!==chosen.length)throw Error('Refresh the online patient directory before saving');await v.savePatientDirectory(selected);const saved=await v.readPatientDirectory();if(g===generation.current){setDirectory(saved);setMessage('Selected patient directory encrypted and saved on this device.')}}catch(e){if(g===generation.current)setMessage(err(e))}finally{setBusy(false)}
+ }}>
+ <h3 className="font-semibold">Select patients for offline access</h3>
+ <p className="text-sm text-gray-600">Select only patients whose identity you have verified and whose visits require offline access. Maximum 100. This replaces the previous directory snapshot but does not delete queued visits.</p>
+ <select multiple size={6} className={field} aria-label="Patients for offline access" value={chosen} disabled={busy} onChange={e=>{const values=Array.from(e.currentTarget.selectedOptions,o=>o.value);if(values.length>100){setMessage('Choose no more than 100 patients.');return}setChosen(values)}}>{patients.map(p=><option key={p.id} value={p.id}>{p.name} · {p.phone}</option>)}</select>
+ <p className="text-sm">{chosen.length} selected · {directory.length} currently saved</p><button className={btn} disabled={busy}>Save selected offline directory</button>
+ </form>
  <form key={formVersion} className="space-y-3" onSubmit={async e=>{
   e.preventDefault();const form=e.currentTarget,v=vault.current;if(!v)return;const g=generation.current;const d=formObject(form);setBusy(true);setMessage('');
-  try{await v.queueHistory(d);if(g===generation.current){form.reset();setCount(await v.pendingCount());setMessage('Visit saved to encrypted queue. Server confirmation may still be pending.')}}catch(e){if(g===generation.current)setMessage(err(e))}finally{setBusy(false)}
+  try{if(!directory.some(p=>p.id===d.patientId))throw Error('Select a verified patient from the saved directory');await v.queueHistory(d);if(g===generation.current){form.reset();setCount(await v.pendingCount());setMessage('Visit saved to encrypted queue. Server confirmation may still be pending.')}}catch(e){if(g===generation.current)setMessage(err(e))}finally{setBusy(false)}
  }}>
- <label className="block">Verified existing patient<select name="patientId" className={field} required><option value="">Select patient</option>{patients.map(p=><option key={p.id} value={p.id}>{p.name} · {p.phone}</option>)}</select></label>
+ <label className="block">Verified existing patient<select name="patientId" className={field} required><option value="">Select patient from saved offline directory</option>{directory.map(p=><option key={p.id} value={p.id}>{p.name} · {p.phone}</option>)}</select></label>
  <label className="block">Visit date<input name="visitDate" type="date" required className={field}/></label>
  {['diagnosis','treatment','medicines','operation','notes'].map(name=><label className="block capitalize" key={name}>{name}<textarea name={name} maxLength={name==='diagnosis'?3000:4000} required={name==='diagnosis'} className={field}/></label>)}
  <label className="block">Operation date<input name="operationDate" type="date" className={field}/></label><label className="block">Follow-up<input name="followUp" type="date" className={field}/></label>
