@@ -26,6 +26,10 @@ CREATE TABLE IF NOT EXISTS public.clinic_staff_challenges (
  consumed boolean NOT NULL DEFAULT false,
  PRIMARY KEY(role,purpose)
 );
+-- Defense in depth: enforce uniqueness even if an application write bypasses the queue lock.
+CREATE UNIQUE INDEX IF NOT EXISTS clinic_payment_reference_unique
+ ON public.clinic_items ((doc->>'paymentRefHash'))
+ WHERE kind='appointments' AND doc->>'paymentRefHash' IS NOT NULL;
 COMMIT;
 -- Owner must explicitly grant SELECT, INSERT, UPDATE on the two optional tables to the intended application role.
 -- Verify privileges and table constraints before enabling offline or recovery features.
