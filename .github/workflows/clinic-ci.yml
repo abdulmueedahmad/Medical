@@ -1,0 +1,24 @@
+name: Clinic regression checks
+on:
+  push:
+    branches: [clinic-security-review-preview]
+  pull_request:
+    branches: [clinic-upgrade, main]
+permissions:
+  contents: read
+jobs:
+  isolated-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Isolated SQLite and simulated payment / SMS tests
+        run: npm run clinic:test
+      - name: Verify production compilation
+        run: npm run build
