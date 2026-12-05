@@ -19,3 +19,13 @@ export async function testJazzCashSandboxPurchase(config,fetcher=fetch){
  const valid=inspectJazzCashResponse(d,{merchantId:config.merchantId,transactionId,billReference,amountMinor:'200000'},config.integritySalt);
  return {sandbox:true,status:valid?'signed_success_needs_inquiry':'not_verified',transactionId};
 }
+
+// Read-only sandbox inquiry request builder, per JazzCash integration guide v4.2 §12.11.
+// The guide's legacy HTTP endpoint must never receive credentials.
+// The HTTPS endpoint and response semantics must be confirmed by the merchant provider
+// before calling it. This helper deliberately performs no network request or activation.
+export function buildJazzCashSandboxInquiry({merchantId,password,integritySalt,transactionId}){
+ if(!token(merchantId)||!token(transactionId)||typeof password!=='string'||!password||password.length>256||typeof integritySalt!=='string'||!integritySalt||integritySalt.length>256)throw Error('Invalid sandbox inquiry configuration');
+ const fields={pp_TxnRefNo:transactionId,pp_MerchantID:merchantId,pp_Password:password,pp_Version:'1.1'};
+ return {...fields,pp_SecureHash:jazzCashHash(fields,integritySalt)};
+}
