@@ -32,13 +32,14 @@ try{
  process.env.CLINIC_REVIEW_INTAKE_ENABLED='1';
  process.env.CLINIC_REVIEW_ENCRYPTION_KEY=randomBytes(32).toString('hex');
  assert.equal((await call('POST',{...synthetic,consent:false})).status,400);
- const pendingResult=await call('POST',synthetic);assert.equal(pendingResult.status,201);
- const pending=(await pendingResult.json()).review;assert.equal(pending.status,'pending');
+ const pendingResult=await call('POST',{...synthetic,rating:1,comment:'Synthetic critical feedback for isolated testing only.'});assert.equal(pendingResult.status,201);
+ const pending=(await pendingResult.json()).review;assert.equal(pending.status,'approved');assert.equal(pending.rating,1);
  const [privateRow]=await sql`SELECT doc FROM public.clinic_items WHERE kind='reviews' AND id=${pending.id}`;
  assert.equal(privateRow.doc.contactKeyVersion,'review-v1');
  assert.ok(!JSON.stringify(privateRow).includes(synthetic.email));
  assert.ok(!JSON.stringify(privateRow).includes(synthetic.phone));
- assert.ok(!(await (await call('GET')).json()).reviews.some(r=>r.id===pending.id));
+ assert.ok((await (await call('GET')).json()).reviews.some(r=>r.id===pending.id));
+ const removal=await handle(new Request(origin+'/api/clinic/review-moderation',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({id:pending.id,status:'rejected',expectedStatus:'approved',reason:'spam'})}),'review-moderation');assert.equal(removal.status,401);
  const payment=await handle(new Request(origin+'/api/clinic/payment-config'),'payment-config');
  assert.equal((await payment.json()).available,false);
  const book=await handle(new Request(origin+'/api/clinic/book',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'}),'book');assert.equal(book.status,503);
@@ -54,9 +55,10 @@ try{
  assert.equal(response.status,200);
  const body=await response.json();
  assert.ok(body.reviews.some(r=>r.id===process.env.CI_REVIEW_ID&&r.rating===3));
+ assert.ok(body.reviews.some(r=>r.id===process.env.CI_PUBLIC_REVIEW_ID&&r.rating===1));
  assert.ok(body.reviews.every(r=>!('contact' in r)&&!('email' in r)&&!('phone' in r)));
  process.exit(0);
- `],{cwd:process.cwd(),env:{...process.env,CI_REVIEW_ID:review.id},encoding:'utf8',timeout:30000});
+ `],{cwd:process.cwd(),env:{...process.env,CI_REVIEW_ID:review.id,CI_PUBLIC_REVIEW_ID:pending.id},encoding:'utf8',timeout:30000});
  assert.equal(child.status,0,child.stderr||'Fresh-process persistence check failed');
  console.log('PASS: PostgreSQL review POST, encrypted contact storage, invalid-input rejection, and GET persistence in a new process.');
 }catch(e){console.error(e);process.exitCode=1}finally{await sql.end({timeout:2})}

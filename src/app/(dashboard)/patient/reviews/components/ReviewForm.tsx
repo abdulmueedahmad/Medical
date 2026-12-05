@@ -100,7 +100,7 @@ const ReviewForm = () => {
               Your review has been submitted successfully.
             </p>
             <p className="text-gray-600 mb-8">
-              Your feedback will appear in public reviews once it is eligible for publication. Your email and phone number will remain private.
+              Your feedback is now visible in the public reviews section. Your email and phone number will remain private.
             </p>
             <button
               onClick={() => setIsSubmitted(false)}
