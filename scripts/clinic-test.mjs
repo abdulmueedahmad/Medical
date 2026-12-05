@@ -130,10 +130,13 @@ test('request size is enforced on bytes and payment is unavailable without encry
 test('production intake stays closed until all owner-controlled launch gates are satisfied',async()=>{
  const {clinicLiveIntakeReady}=await import('../src/lib/clinic-api.mjs');
  const verified={staffPassword:async()=> 'synthetic-hash',staffRecovery:async()=> 'synthetic-verified-recovery'};
- const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test'};
+ const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test',CLINIC_ADMIN_LOGIN_PHONE:'+923001111111',CLINIC_DOCTOR_LOGIN_PHONE:'+923002222222',CLINIC_VERIFY_SERVICE_SID:'VA'+'1'.repeat(32),CLINIC_VERIFY_API_KEY:'SK'+'2'.repeat(32),CLINIC_VERIFY_API_SECRET:'synthetic-test-only'};
  assert.equal(await clinicLiveIntakeReady(verified,env),true);
- for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
+ for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE','CLINIC_VERIFY_SERVICE_SID','CLINIC_VERIFY_API_KEY','CLINIC_VERIFY_API_SECRET'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_DOCTOR_LOGIN_PHONE:env.CLINIC_ADMIN_LOGIN_PHONE}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_SERVICE_SID:'invalid'}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_API_SECRET:'   '}),false);
  assert.equal(await clinicLiveIntakeReady({staffPassword:async role=>role==='admin'?'synthetic':null,staffRecovery:async()=> 'synthetic'},env),false);
  assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:async role=>role==='doctor'?null:'synthetic'},env),false);
  assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
