@@ -76,8 +76,8 @@ async function rate(db,req,action,limit,seconds){const ip=(req.headers.get('x-re
 
 // Notification recipients are clinic staff only. No patient identifiers or clinical details are sent.
 // Provider acceptance is not proof of delivery. The dashboard remains the source of truth.
-async function notifyStaff(queueNumber){
- const token=process.env.CLINIC_WHATSAPP_TOKEN,phoneId=process.env.CLINIC_WHATSAPP_PHONE_ID,version=process.env.CLINIC_WHATSAPP_API_VERSION,template=process.env.CLINIC_WHATSAPP_TEMPLATE;
+async function notifyStaff(queueNumber,event='booking'){
+ const token=process.env.CLINIC_WHATSAPP_TOKEN,phoneId=process.env.CLINIC_WHATSAPP_PHONE_ID,version=process.env.CLINIC_WHATSAPP_API_VERSION,template=event==='payment_submitted'?process.env.CLINIC_WHATSAPP_PAYMENT_SUBMITTED_TEMPLATE:event==='payment_verified'?process.env.CLINIC_WHATSAPP_PAYMENT_VERIFIED_TEMPLATE:process.env.CLINIC_WHATSAPP_TEMPLATE;
  const recipients={admin:'923072027492',doctor:'923356372826'};
  if(process.env.VERCEL_ENV!=='production'||process.env.CLINIC_WHATSAPP_ENABLED!=='1'||!token||!/^\d+$/.test(phoneId||'')||!/^v\d+\.\d+$/.test(version||'')||!template)return {admin:'not_configured',doctor:'not_configured'};
  const results=await Promise.all(Object.entries(recipients).map(async ([role,to])=>{
@@ -90,6 +90,14 @@ async function notifyStaff(queueNumber){
  return Object.fromEntries(results)
 }
 
+// Payment state is committed before attempting optional notifications. Never send patient data.
+async function notifyPaymentStaff(db,appointmentId,queueNumber,event){
+ try{
+  const statuses=await notifyStaff(queueNumber,event);
+  const field=event==='payment_submitted'?'paymentSubmittedNotification':'paymentVerifiedNotification';
+  await db.update('appointments',appointmentId,{[field]:statuses});
+ }catch{console.error('Payment notification status unavailable')}
+}
 function duplicate(e){return e?.code===11000||e?.code==='23505'||String(e?.message).includes('UNIQUE constraint failed')}
 async function page(db,req,kind,filter={}){const raw=new URL(req.url).searchParams.get('offset')||'0';if(!/^\d{1,9}$/.test(raw))fail(400,'Invalid page');const offset=Number(raw),size=250;const result=await db.list(kind,filter,size+1,offset);return {items:result.slice(0,size),nextOffset:result.length>size?offset+size:null}}
 function publicReview(r){return {id:r.id,name:r.name,rating:r.rating,comment:r.comment,date:r.createdAt,service:r.service,verified:false,status:r.status}}
@@ -222,7 +230,7 @@ export async function handle(req,action){try{
   const appointmentId=text(b.id,80,true);
   if(!validPaymentToken(appointmentId,b.token))fail(403,'Invalid payment submission link');
   const reference=paymentReference(b.reference);
-  await db.queueTransaction(async tx=>{
+  const changedQueue=await db.queueTransaction(async tx=>{
    const row=await tx.get('appointments',appointmentId);
    if(!row||!paymentMethods.includes(row.paymentMethod))fail(404,'Payment request not found');
    const refHash=createHmac('sha256',key()).update(row.paymentMethod+'-reference:'+reference).digest('hex');
@@ -232,21 +240,26 @@ export async function handle(req,action){try{
    if((await tx.list('appointments',{paymentRefHash:refHash},1)).length)fail(409,'This transaction reference has already been submitted; contact the clinic');
    await tx.update('appointments',appointmentId,{paymentStatus:'submitted',paymentRefHash:refHash,paymentRefEncrypted:seal({reference}),paymentSubmittedAt:now(),updatedAt:now()});
    await audit(tx,'patient',row.paymentMethod+'_reference_submitted',appointmentId);
+   return row.queueNumber;
   });
+  if(changedQueue!==undefined)await notifyPaymentStaff(db,appointmentId,changedQueue,'payment_submitted');
   return reply({ok:true,status:'submitted'});
  }
  if(action==='payment-verify'&&method==='POST'){
   const s=await staff(req,db,['admin']);
   const appointmentId=text(b.id,80,true);
   if(b.confirmReceived!==true)fail(400,'Confirm the transfer in the clinic payment account first');
-  await db.queueTransaction(async tx=>{
+  const changedQueue=await db.queueTransaction(async tx=>{
    const row=await tx.get('appointments',appointmentId);
    if(!row||!paymentMethods.includes(row.paymentMethod))fail(404,'Payment request not found');
    if(row.status!=='pending'||row.paymentStatus!=='submitted'||row.paymentAmount!==routineFee)fail(409,'Payment cannot be verified in its current state');
    if(b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');
    await tx.update('appointments',appointmentId,{paymentStatus:'verified',paymentVerifiedAt:now(),updatedAt:now()});
    await audit(tx,s.role,row.paymentMethod+'_payment_verified',appointmentId);
-  });return reply({ok:true});
+   return row.queueNumber;
+  });
+  if(changedQueue!==undefined)await notifyPaymentStaff(db,appointmentId,changedQueue,'payment_verified');
+  return reply({ok:true});
  }
  if(action==='appointments'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);const url=new URL(req.url),filter={};const status=url.searchParams.get('status');if(['pending','approved','rejected','completed','cancelled'].includes(status))filter.status=status;const {items:rows,nextOffset}=await page(db,req,'appointments',filter);await audit(db,s.role,'list_appointments','appointments');return reply({appointments:rows.map(r=>appointment(r,s.role)),nextOffset})}
  if(action==='approve'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);const appointmentId=text(b.id,80,true);await db.queueTransaction(async tx=>{const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');if(!['pending','approved'].includes(row.status))fail(409,'Appointment closed');if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');const status=b.status;if(!['approved','rejected','cancelled'].includes(status))fail(400,'Invalid status');let changes={status,updatedAt:now()};if(status==='approved'){if(paymentMethods.includes(row.paymentMethod)&&row.paymentStatus!=='verified')fail(409,'Online payment must be verified by the admin before approval');if(row.status==='pending'){const [first]=await tx.list('appointments',{status:'pending'},1);if(first?.id!==row.id)fail(409,'Approve the earliest pending queue number first.')}const day=date(b.date,true),time=text(b.time,5,true);if(day<today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||new Date(`${day}T${time}:00+05:00`).getTime()<=Date.now())fail(400,'Select a future date and time (Pakistan time)');changes={...changes,scheduledDate:day,scheduledTime:time,slot:day+'T'+time};for(let offset=0;;offset+=250){const approved=await tx.list('appointments',{status:'approved'},250,offset);if(approved.some(a=>a.id!==row.id&&((a.queueNumber<row.queueNumber&&a.slot>=changes.slot)||(a.queueNumber>row.queueNumber&&a.slot<=changes.slot))))fail(409,'Select a time that preserves the first-come, first-served queue order.');if(approved.length<250)break}}else{changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null}try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}});await audit(db,s.role,b.status,appointmentId);return reply({ok:true})}
