@@ -3,12 +3,30 @@ import test from 'node:test';import assert from 'node:assert/strict';import {mkd
 if(process.env.DATABASE_URL||process.env.MONGODB_URI||process.env.VERCEL)throw Error('Run clinic tests in an isolated local environment without database or hosting credentials');
 const dir=mkdtempSync(join(tmpdir(),'clinic-test-'));process.env.CLINIC_SQLITE_PATH=join(dir,'test.sqlite');delete process.env.MONGODB_URI;delete process.env.VERCEL;delete process.env.OPENAI_API_KEY;delete process.env.CLINIC_REQUIRE_MONGO;process.env.CLINIC_ORIGIN='http://localhost:3000';process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
 for(const [role,pw] of [['ADMIN','admin-test-pass'],['DOCTOR','doctor-test-pass']]){const salt=randomBytes(16).toString('hex');process.env[`CLINIC_${role}_PASSWORD_HASH`]=salt+':'+scryptSync(pw,salt,64).toString('hex')}
+// Synthetic staff numbers and provider credentials; no network SMS is sent.
+process.env.CLINIC_ADMIN_LOGIN_PHONE='+923001111111';
+process.env.CLINIC_DOCTOR_LOGIN_PHONE='+923002222222';
+process.env.CLINIC_VERIFY_SERVICE_SID='VA'+'1'.repeat(32);
+process.env.CLINIC_VERIFY_API_KEY='SK'+'2'.repeat(32);
+process.env.CLINIC_VERIFY_API_SECRET='synthetic-test-only';
+const originalFetch=globalThis.fetch, pendingSms=new Set();
+globalThis.fetch=async(input,init)=>{
+ const url=String(input);
+ if(!url.startsWith('https://verify.twilio.com/v2/Services/'))return originalFetch(input,init);
+ const params=new URLSearchParams(init.body),to=params.get('To'),check=url.endsWith('/VerificationCheck');
+ let status='pending';
+ if(check){status=pendingSms.has(to)&&params.get('Code')==='123456'?'approved':'pending';if(status==='approved')pendingSms.delete(to)}
+ else pendingSms.add(to);
+ return Response.json({to,service_sid:process.env.CLINIC_VERIFY_SERVICE_SID,status});
+};
+const credentials=role=>({role,phone:role==='admin'?process.env.CLINIC_ADMIN_LOGIN_PHONE:process.env.CLINIC_DOCTOR_LOGIN_PHONE,password:role+'-test-pass'});
+async function signIn(call,role){const data=credentials(role);assert.equal((await call('login-start','POST',data)).status,200);const result=await call('login','POST',{...data,smsCode:'123456'});assert.equal(result.status,200);return result.cookie}
 const {handle}=await import('../src/lib/clinic-api.mjs');const {store}=await import('../src/lib/clinic-store.mjs');
 async function req(action,method='GET',data,session='',query='',origin='http://localhost:3000'){const r=await handle(new Request('http://localhost:3000/api/clinic/'+action+query,{method,headers:{origin,'Content-Type':'application/json',cookie:session},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}
 let admin,doctor,appointmentId,patientId,reviewId;
 const future='2099-01-01';
 test('clinic security and persistence workflow',async t=>{
-await t.test('anonymous blocked, origin check and login',async()=>{assert.equal((await req('appointments')).status,401);assert.equal((await req('history','GET',undefined,'','?patientId=abc')).status,401);assert.equal((await req('login','POST',{role:'admin',password:'admin-test-pass'},'','','https://evil.example')).status,403);assert.equal((await req('login','POST',{role:'admin',password:'wrong'})).status,401);admin=(await req('login','POST',{role:'admin',password:'admin-test-pass'})).cookie;doctor=(await req('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;assert.ok(admin&&doctor);});
+await t.test('anonymous blocked, origin check and login',async()=>{assert.equal((await req('appointments')).status,401);assert.equal((await req('history','GET',undefined,'','?patientId=abc')).status,401);assert.equal((await req('login','POST',{role:'admin',password:'admin-test-pass'},'','','https://evil.example')).status,403);assert.equal((await req('login','POST',{role:'admin',password:'wrong'})).status,401);admin=await signIn(req,'admin');doctor=await signIn(req,'doctor');assert.ok(admin&&doctor);});
 await t.test('booking persisted before WhatsApp and admin cannot read private symptoms',async()=>{const payload={firstName:'Test',lastName:'Patient',phone:'03001234567',email:'example@example.org',preferredDate:future,preferredTime:'04:00 PM',service:'Clinic Appointment',symptoms:'PRIVATE_TEST_SYMPTOM',consent:true};assert.equal((await req('book','POST',{...payload,consent:false})).status,400);const a=await req('book','POST',payload);assert.equal(a.status,201);appointmentId=a.data.id;const list=await req('appointments','GET',undefined,admin);assert.equal(list.data.appointments[0].status,'pending');assert.ok(!JSON.stringify(list.data).includes('PRIVATE_TEST_SYMPTOM'));assert.ok(!('clinical' in list.data.appointments[0]));const d=await req('appointments','GET',undefined,doctor);assert.equal(d.data.appointments[0].symptoms,'PRIVATE_TEST_SYMPTOM');});
 await t.test('doctor and admin can approve; duplicate slot rejected',async()=>{const a={id:appointmentId,status:'approved',date:future,time:'16:00'};assert.equal((await req('approve','POST',a,doctor)).status,200);assert.equal((await req('approve','POST',a,admin)).status,200);const second=await req('book','POST',{firstName:'Second',lastName:'Patient',phone:'03001234568',consent:true});assert.equal(second.status,201);assert.equal((await req('approve','POST',{...a,id:second.data.id},admin)).status,409)});
 await t.test('offline APIs deny anonymous and admin access and fail closed when disabled',async()=>{
@@ -61,7 +79,7 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
  process.env.CLINIC_JAZZCASH_TEST_MODE='1';
  const call=async(action,method='GET',data,session='')=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:session,'x-real-ip':'192.0.2.99'},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
  try{
-  const admin=(await call('login','POST',{role:'admin',password:'admin-test-pass'})).cookie,doctor=(await call('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;
+  const admin=await signIn(call,'admin'),doctor=await signIn(call,'doctor');
   assert.ok(admin&&doctor);
   assert.equal((await call('payment-config')).data.available,true);assert.deepEqual((await call('payment-config')).data.methods,['jazzcash','easypaisa']);
   const payload={firstName:'Payment',lastName:'Test',phone:'03009999991',service:'Clinic appointment',urgency:'routine',consent:true,paymentMethod:'jazzcash'};
@@ -112,14 +130,30 @@ test('request size is enforced on bytes and payment is unavailable without encry
 test('production intake stays closed until all owner-controlled launch gates are satisfied',async()=>{
  const {clinicLiveIntakeReady}=await import('../src/lib/clinic-api.mjs');
  const verified={staffPassword:async()=> 'synthetic-hash',staffRecovery:async()=> 'synthetic-verified-recovery'};
- const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test'};
+ const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test',CLINIC_ADMIN_LOGIN_PHONE:'+923001111111',CLINIC_DOCTOR_LOGIN_PHONE:'+923002222222',CLINIC_VERIFY_SERVICE_SID:'VA'+'1'.repeat(32),CLINIC_VERIFY_API_KEY:'SK'+'2'.repeat(32),CLINIC_VERIFY_API_SECRET:'synthetic-test-only'};
  assert.equal(await clinicLiveIntakeReady(verified,env),true);
- for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
+ for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE','CLINIC_VERIFY_SERVICE_SID','CLINIC_VERIFY_API_KEY','CLINIC_VERIFY_API_SECRET'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_DOCTOR_LOGIN_PHONE:env.CLINIC_ADMIN_LOGIN_PHONE}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_SERVICE_SID:'invalid'}),false);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_API_SECRET:'   '}),false);
  assert.equal(await clinicLiveIntakeReady({staffPassword:async role=>role==='admin'?'synthetic':null,staffRecovery:async()=> 'synthetic'},env),false);
  assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:async role=>role==='doctor'?null:'synthetic'},env),false);
  assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
  assert.equal(await clinicLiveIntakeReady({}, {NODE_ENV:'production'}),false);
 });
 
-test('database storage is admin-only and fails closed for SQLite',async()=>{const a=(await req('login','POST',{role:'admin',password:'admin-test-pass'})).cookie,d=(await req('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;assert.equal((await req('database-storage')).status,401);assert.equal((await req('database-storage','GET',undefined,d)).status,403);assert.equal((await req('database-storage','GET',undefined,a)).status,503)});
+test('database storage is admin-only and fails closed for SQLite',async()=>{const call=async(action,method='GET',data,session='')=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:session,'x-real-ip':'192.0.2.98'},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};const a=await signIn(call,'admin'),d=await signIn(call,'doctor');assert.equal((await req('database-storage')).status,401);assert.equal((await req('database-storage','GET',undefined,d)).status,403);assert.equal((await req('database-storage','GET',undefined,a)).status,503)});
+
+test('staff OTP rejects wrong roles, missing codes and replay',async()=>{
+ const call=async(action,data)=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method:'POST',headers:{origin:'http://localhost:3000','Content-Type':'application/json','x-real-ip':'192.0.2.97'},body:JSON.stringify(data)}),action);return {status:r.status,cookie:r.headers.get('set-cookie')}};
+ const a=credentials('admin');
+ assert.equal((await call('login-start',{...a,phone:credentials('doctor').phone})).status,401);
+ assert.equal((await call('staff-setup-start',{...a,phone:'03009999999'})).status,401);
+ assert.equal((await call('staff-reset-start',{...a,phone:'03009999999'})).status,401);
+ assert.equal((await call('login-start',a)).status,200);
+ assert.equal((await call('login',a)).status,401);
+ assert.equal((await call('login',{...a,smsCode:'999999'})).status,401);
+ assert.ok((await call('login',{...a,smsCode:'123456'})).cookie);
+ assert.equal((await call('login',{...a,smsCode:'123456'})).status,401);
+});

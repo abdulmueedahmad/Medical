@@ -1,0 +1,73 @@
+name: Clinic regression checks
+on:
+  push:
+    branches: [clinic-security-review-preview]
+  pull_request:
+    branches: [clinic-upgrade, main]
+permissions:
+  contents: read
+jobs:
+  isolated-regressions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Isolated SQLite and simulated payment / SMS tests
+        run: npm run clinic:test
+      - name: Verify production compilation
+        run: npm run build
+
+  postgres-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: clinic_ci
+          POSTGRES_PASSWORD: clinic_ci
+          POSTGRES_DB: clinic_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clinic_ci -d clinic_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Enable TLS on disposable PostgreSQL
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          cert_dir="$(mktemp -d)"
+          trap 'rm -rf "$cert_dir"' EXIT
+          openssl req -new -x509 -nodes -days 1 -subj /CN=localhost -newkey rsa:2048 -keyout "$cert_dir/server.key" -out "$cert_dir/server.crt"
+          docker cp "$cert_dir/server.key" "$PG_CONTAINER:/var/lib/postgresql/data/server.key"
+          docker cp "$cert_dir/server.crt" "$PG_CONTAINER:/var/lib/postgresql/data/server.crt"
+          docker exec -u 0 "$PG_CONTAINER" chown postgres:postgres /var/lib/postgresql/data/server.key /var/lib/postgresql/data/server.crt
+          docker exec -u 0 "$PG_CONTAINER" chmod 600 /var/lib/postgresql/data/server.key
+          docker exec "$PG_CONTAINER" psql -U clinic_ci -d clinic_ci -c "ALTER SYSTEM SET ssl = 'on';"
+          docker restart "$PG_CONTAINER" >/dev/null
+          for n in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" pg_isready -U clinic_ci -d clinic_ci >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          test "$(docker exec "$PG_CONTAINER" psql -U clinic_ci -d clinic_ci -Atc 'SHOW ssl')" = on
+      - name: PostgreSQL review submission, privacy and restart persistence
+        env:
+          DATABASE_URL: postgres://clinic_ci:clinic_ci@127.0.0.1:5432/clinic_ci
+        run: node scripts/clinic-postgres-review-test.mjs

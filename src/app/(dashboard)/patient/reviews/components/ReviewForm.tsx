@@ -70,8 +70,6 @@ const ReviewForm = () => {
           rating: 0,
           comment: ''
         });
-      } else {
-        alert('There was an error submitting your review. Please try again.');
       }
     } catch (error) {
       console.error('Error submitting review:', error);
@@ -99,7 +97,7 @@ const ReviewForm = () => {
               Thank You for Your Review!
             </h2>
             <p className="text-xl text-gray-600 mb-6">
-              Your review has been saved and published successfully.
+              Your review has been submitted successfully.
             </p>
             <p className="text-gray-600 mb-8">
               Your feedback is now visible in the public reviews section. Your email and phone number will remain private.
