@@ -40,11 +40,32 @@ function JazzCashSandboxInquiry(){
  <button disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy?'Checking…':'Check sandbox transaction'}</button>{result&&<p role="status" className="text-sm">{result}</p>}
  </form>;
 }
+function LiveMerchantSetup(){
+ const [enabled,setEnabled]=useState(false),[provider,setProvider]=useState('jazzcash'),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const [saved,setSaved]=useState<{provider:string;state:string;credentialVersion:string}[]>([]);
+ async function refresh(){const r=await fetch('/api/clinic/gateway-live-config',{cache:'no-store'});if(r.ok){const data=await r.json();setEnabled(data.enabled===true);setSaved(data.providers||[])}}
+ useEffect(()=>{void refresh().catch(()=>{})},[]);
+ if(!enabled)return null;
+ return <form className="border rounded-xl p-4 space-y-3" onSubmit={async e=>{e.preventDefault();if(busy)return;const f=e.currentTarget;const data=new FormData(f);const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;const action=submitter?.value==='disable'?'disable':'save';setBusy(true);setMessage('');try{const r=await fetch('/api/clinic/gateway-live-config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,provider,merchantId:data.get('merchantId'),secret:data.get('secret'),extra:data.get('extra'),username:data.get('username'),accountNum:data.get('accountNum'),password:data.get('password'),confirmLive:data.get('confirmLive')==='on'})});const v=await r.json();if(!r.ok)throw Error(v.error||'Unable to update gateway');setMessage(action==='disable'?'Gateway disabled.':'Credentials stored securely. Pending provider verification; payments not activated.');await refresh()}catch(err){setMessage(err instanceof Error?err.message:'Unable to update gateway')}finally{f.reset();setBusy(false)}}}>
+ <h3 className="font-bold">Live merchant setup</h3><p className="text-sm text-gray-600">Use credentials issued for the clinic's approved merchant account, not a personal wallet PIN or OTP. Saving keys does not activate online payments until the provider integration verifies them.</p>
+ {saved.map(p=><p key={p.provider} className="text-sm">{p.provider}: {p.state.replaceAll('_',' ')}</p>)}
+ <label className="block">Provider<select value={provider} onChange={e=>setProvider(e.target.value)} className="block border rounded p-2"><option value="jazzcash">JazzCash</option><option value="easypaisa">Easypaisa</option></select></label>
+ <label className="block">{provider==='jazzcash'?'Merchant ID':'Store ID'}<input name="merchantId" maxLength={100} autoComplete="off" className="block border rounded p-2 w-full"/></label>
+ {provider==='easypaisa'&&<><label className="block">API username<input name="username" autoComplete="off" maxLength={200} className="block border rounded p-2 w-full"/></label><label className="block">Merchant account number<input name="accountNum" autoComplete="off" maxLength={30} className="block border rounded p-2 w-full"/></label></>}
+ <label className="block">Provider API password / secret<input name="secret" type="password" autoComplete="new-password" maxLength={512} className="block border rounded p-2 w-full"/></label>
+ {provider==='jazzcash'&&<label className="block">Integrity salt<input name="extra" type="password" autoComplete="new-password" maxLength={512} className="block border rounded p-2 w-full"/></label>}
+ <label className="block">Current doctor password<input required name="password" type="password" autoComplete="current-password" className="block border rounded p-2 w-full"/></label>
+ <label className="flex gap-2"><input name="confirmLive" type="checkbox"/>I confirm these are provider-issued live merchant API credentials.</label>
+ <div className="flex gap-2 flex-wrap"><button value="save" disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2">Save live configuration</button><button value="disable" disabled={busy} className="border rounded px-4 py-2">Disable selected gateway</button></div>
+ {message&&<p role="status">{message}</p>}
+ </form>;
+}
 export default function PaymentGatewayManagement(){
  return <section className="bg-white rounded-xl border p-5 space-y-5">
  <div><h2 className="text-2xl font-bold">Payment gateway management</h2><p className="mt-2 text-gray-600">Doctor-only setup. Complete identity and business verification on the provider's official website. No identity documents, wallet PINs or OTPs are collected by the clinic.</p></div>
  <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Automatic online payments: not active. Merchant setup and provider verification are required. Existing manual transfer verification is unchanged. Sandbox credentials cannot activate live payments.</p>
  <div className="grid gap-4 sm:grid-cols-2">{providers.map(p=><article key={p.name} className="border rounded-xl p-4 space-y-3"><h3 className="font-bold text-lg">{p.name}</h3><p className="text-sm text-gray-700">{p.note}</p><a className="inline-block underline text-blue-700 font-semibold" href={p.url} target="_blank" rel="noopener noreferrer">Open official merchant portal</a><p className="text-xs text-gray-600">Approval and rejection status: check provider portal.</p></article>)}</div>
+ <LiveMerchantSetup/>
  <WalletSandboxSetup/>
  <JazzCashSandboxCheckout/>
  <JazzCashSandboxInquiry/>

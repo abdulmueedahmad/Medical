@@ -114,6 +114,32 @@ try{
  const cronResult=await (await runPaymentNotificationCron(cronReq,deps)).json();
  assert.equal(cronResult.counts.accepted,4);
  assert.equal(cronCalls,4);
+
+ // Production credential storage tested on disposable CI database, synthetic keys only.
+ const {readFileSync}=await import('node:fs');
+ await sql.unsafe(readFileSync('scripts/clinic-gateway-live-schema.sql','utf8'));
+ const {liveGatewayCredentials,liveGatewaySetupEnabled,openGatewayCredentials}=await import('../src/lib/clinic-gateway-live-credentials.mjs');
+ const liveStore=liveGatewayCredentials(sql);
+ const liveEnv={VERCEL_ENV:'production',CLINIC_LIVE_GATEWAY_SETUP_ENABLED:'1',CLINIC_PAYMENT_ENCRYPTION_KEY:randomBytes(32).toString('hex')};
+ assert.equal(liveGatewaySetupEnabled(liveEnv),true);
+ assert.equal(liveGatewaySetupEnabled({...liveEnv,VERCEL_ENV:'preview'}),false);
+ const liveConfig={provider:'jazzcash',merchantId:'synthetic-merchant',secret:'synthetic-live-secret',extra:'synthetic-salt',environment:'live'};
+ const liveFirst=await liveStore.replace(liveConfig,liveEnv);
+ const liveSecond=await liveStore.replace({...liveConfig,secret:'synthetic-new-secret'},liveEnv);
+ assert.notEqual(liveFirst.credentialVersion,liveSecond.credentialVersion);
+ assert.equal(liveSecond.state,'pending_verification');
+ assert.equal((await liveStore.list()).length,1);
+ assert.ok(!JSON.stringify(await liveStore.list()).includes('synthetic'));
+ const [archived]=await sql`SELECT encrypted_credentials AS "encryptedCredentials",provider,merchant_id AS "merchantId",credential_version AS "credentialVersion",is_current FROM public.clinic_gateway_live_credentials WHERE credential_version=${liveFirst.credentialVersion}`;
+ assert.equal(archived.is_current,false);
+ assert.ok(!archived.encryptedCredentials.includes('synthetic-live-secret'));
+ assert.equal(openGatewayCredentials(archived,liveEnv).secret,liveConfig.secret);
+ assert.throws(()=>openGatewayCredentials({...archived,merchantId:'different'},liveEnv));
+ await liveStore.replace({provider:'easypaisa',merchantId:'43',secret:'synthetic-pass',extra:'synthetic-user',username:'synthetic-user',accountNum:'12345',environment:'live'},liveEnv);
+ assert.equal(await liveStore.disable('jazzcash'),true);
+ const liveStates=Object.fromEntries((await liveStore.list()).map(x=>[x.provider,x.state]));
+ assert.deepEqual(liveStates,{easypaisa:'pending_verification',jazzcash:'disabled'});
+
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
  provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,
