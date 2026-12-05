@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import postgres from 'postgres';
+
+// A disposable GitHub Actions PostgreSQL service only; never point at a hosted database.
+const expected='postgres://clinic_ci:clinic_ci@127.0.0.1:5432/clinic_ci';
+if(process.env.CI!=='true'||process.env.DATABASE_URL!==expected||process.env.VERCEL||process.env.MONGODB_URI)throw Error('Disposable local PostgreSQL CI service required');
+process.env.CLINIC_ORIGIN='http://localhost:3000';
+process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
+const sql=postgres(expected,{ssl:'require',max:1});
+try{
+ await sql`CREATE TABLE public.clinic_items (kind text NOT NULL,id text NOT NULL,doc jsonb NOT NULL,PRIMARY KEY(kind,id))`;
+ await sql`CREATE TABLE public.clinic_queue_counter (id integer PRIMARY KEY,number bigint NOT NULL)`;
+ await sql`INSERT INTO public.clinic_queue_counter VALUES (1,0)`;
+ const {handle}=await import('../src/lib/clinic-api.mjs');
+ const origin='http://localhost:3000';
+ const call=async(method,data)=>handle(new Request(origin+'/api/clinic/reviews',{method,headers:{origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),'reviews');
+ const synthetic={name:'Synthetic CI test',email:'review@example.test',phone:'03000000001',service:'Test service',rating:3,comment:'Synthetic review for isolated testing only.',consent:true};
+ assert.equal((await call('POST',{...synthetic,consent:false})).status,400);
+ assert.equal((await call('POST',{...synthetic,comment:'Email review@example.test'})).status,400);
+ const result=await call('POST',synthetic);assert.equal(result.status,201);
+ const {review}=await result.json();assert.ok(review.id);
+ const [stored]=await sql`SELECT doc FROM public.clinic_items WHERE kind='reviews' AND id=${review.id}`;
+ assert.equal(stored.doc.rating,3);
+ assert.equal(typeof stored.doc.contact,'string');
+ assert.ok(!JSON.stringify(stored).includes(synthetic.email));
+ assert.ok(!JSON.stringify(stored).includes(synthetic.phone));
+ const child=spawnSync(process.execPath,['--input-type=module','-e',`
+ import assert from 'node:assert/strict';
+ import {handle} from './src/lib/clinic-api.mjs';
+ const response=await handle(new Request('http://localhost:3000/api/clinic/reviews'),'reviews');
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.ok(body.reviews.some(r=>r.id===process.env.CI_REVIEW_ID&&r.rating===3));
+ assert.ok(body.reviews.every(r=>!('contact' in r)&&!('email' in r)&&!('phone' in r)));
+ process.exit(0);
+ `],{cwd:process.cwd(),env:{...process.env,CI_REVIEW_ID:review.id},encoding:'utf8',timeout:30000});
+ assert.equal(child.status,0,child.stderr||'Fresh-process persistence check failed');
+ console.log('PASS: PostgreSQL review POST, encrypted contact storage, invalid-input rejection, and GET persistence in a new process.');
+}catch(e){console.error(e);process.exitCode=1}finally{await sql.end({timeout:2})}
+process.exit(process.exitCode||0);
