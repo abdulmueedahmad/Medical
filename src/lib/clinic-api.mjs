@@ -1,3 +1,4 @@
+import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
 import {createHash,createHmac,randomInt,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
@@ -233,6 +234,23 @@ export async function handle(req,action){try{
   let result;try{result=await testJazzCashSandboxPurchase({merchantId:cfg.merchantId,password:cfg.secret,integritySalt:cfg.extra,phone,cnic})}catch{fail(400,'Invalid sandbox configuration')}
   await audit(db,s.role,'jazzcash_sandbox_purchase_attempt',result.transactionId);
   return reply(result);
+ }
+ // Read-only sandbox status query; never marks an appointment paid or activates a gateway.
+ if(action==='gateway-jazzcash-sandbox-inquiry'&&method==='POST'){
+  const s=await staff(req,db,['doctor']);
+  if(process.env.VERCEL_ENV!=='preview'||!db.gatewayPreviewLoad)fail(503,'Sandbox inquiry unavailable');
+  await rate(db,req,'gateway-jazzcash-sandbox-inquiry',5,900);
+  if(!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password required');
+  if(b.confirmSandbox!==true)fail(400,'Confirm this is a sandbox transaction only');
+  const transactionId=text(b.transactionId,19,true);
+  if(!/^T[a-f0-9]{18}$/.test(transactionId))fail(400,'Enter a clinic sandbox transaction reference');
+  const encrypted=await db.gatewayPreviewLoad('jazzcash');
+  if(!encrypted)fail(400,'Save JazzCash sandbox credentials first');
+  const cfg=unseal(encrypted);
+  if(cfg.environment!=='sandbox'||!cfg.extra)fail(400,'Save sandbox merchant password and integrity salt first');
+  let result;try{result=await inquireJazzCashSandbox({merchantId:cfg.merchantId,password:cfg.secret,integritySalt:cfg.extra,transactionId})}catch{fail(502,'Sandbox inquiry unavailable or unexpected provider response')}
+  await audit(db,s.role,'jazzcash_sandbox_inquiry',transactionId);
+  return reply({...result,transactionId});
  }
  if(action==='gateway-preview-config'&&['GET','POST'].includes(method)){
   const session=await staff(req,db,['doctor']);
