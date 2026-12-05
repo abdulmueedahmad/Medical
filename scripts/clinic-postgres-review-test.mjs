@@ -13,6 +13,31 @@ try{
  await sql`CREATE TABLE public.clinic_items (kind text NOT NULL,id text NOT NULL,doc jsonb NOT NULL,PRIMARY KEY(kind,id))`;
  await sql`CREATE TABLE public.clinic_queue_counter (id integer PRIMARY KEY,number bigint NOT NULL)`;
  await sql`INSERT INTO public.clinic_queue_counter VALUES (1,0)`;
+ // Real PostgreSQL integration test, with synthetic orders only.
+ await sql`CREATE TABLE public.clinic_gateway_preview_orders (
+ order_id uuid PRIMARY KEY, appointment_id text NOT NULL, provider text NOT NULL,
+ merchant_id text NOT NULL, credential_version text NOT NULL,
+ amount_minor integer NOT NULL CHECK(amount_minor=200000), currency text NOT NULL CHECK(currency='PKR'),
+ created_at timestamptz NOT NULL, paid_at timestamptz, transaction_fingerprint text UNIQUE,
+ state text NOT NULL CHECK(state IN ('pending','paid')),
+ CHECK((state='pending' AND paid_at IS NULL AND transaction_fingerprint IS NULL) OR
+ (state='paid' AND paid_at>=created_at AND transaction_fingerprint IS NOT NULL)))`;
+ await sql`CREATE UNIQUE INDEX clinic_gateway_preview_one_paid_booking ON public.clinic_gateway_preview_orders(appointment_id) WHERE state='paid'`;
+ const {previewGatewayLedger}=await import('../src/lib/clinic-gateway-preview-ledger.mjs');
+ const ledger=previewGatewayLedger(sql);
+ for(const provider of ['jazzcash','easypaisa']){
+  const make=appointmentId=>ledger.create({appointmentId,provider,merchantId:'synthetic-merchant',credentialVersion:'v1',now:1000});
+  const a=await make(provider+'-first'),b=await make(provider+'-second'),c=await make(provider+'-first');
+  const evidence=o=>({provider,merchantId:o.merchantId,orderId:o.orderId,appointmentId:o.appointmentId,amountMinor:200000,currency:'PKR',finalState:'paid',providerTransactionId:'synthetic-transaction',paidAt:2000});
+  assert.equal((await ledger.consume(b.orderId,evidence(a))).status,'rejected');
+  assert.equal((await ledger.consume(a.orderId,{...evidence(a),amountMinor:1})).status,'rejected');
+  assert.equal((await ledger.consume(a.orderId,evidence(a))).status,'paid');
+  assert.equal((await ledger.consume(a.orderId,evidence(a))).status,'already_paid');
+  assert.equal((await ledger.consume(b.orderId,evidence(b))).status,'duplicate');
+  assert.equal((await ledger.consume(c.orderId,{...evidence(c),providerTransactionId:'different-transaction'})).status,'duplicate');
+  const [unpaid]=await sql`SELECT state FROM public.clinic_gateway_preview_orders WHERE order_id=${b.orderId}`;
+  assert.equal(unpaid.state,'pending');
+ }
  const {handle}=await import('../src/lib/clinic-api.mjs');
  const origin='http://localhost:3000';
  const call=async(method,data)=>handle(new Request(origin+'/api/clinic/reviews',{method,headers:{origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),'reviews');

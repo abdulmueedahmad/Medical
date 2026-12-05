@@ -1,3 +1,4 @@
+import {previewGatewayLedger} from './clinic-gateway-preview-ledger.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -54,6 +55,7 @@ async function connectPostgres(){
   const counts=await sql`SELECT kind,count(*)::text AS count FROM public.clinic_items GROUP BY kind`;
   return {usedBytes:Number(size.bytes),itemBytes:Number(size.item_bytes),counts:Object.fromEntries(counts.map(r=>[r.kind,Number(r.count)]))};
  };
+ if(process.env.VERCEL_ENV==='preview')root.gatewayPreviewLedger=previewGatewayLedger(sql);
  root.gatewayPreviewList=async()=>sql`SELECT provider,updated_at AS "updatedAt" FROM public.clinic_gateway_preview_config ORDER BY provider`;
  root.gatewayPreviewSave=async(provider,encrypted)=>{await sql`INSERT INTO public.clinic_gateway_preview_config(provider,encrypted_credentials) VALUES (${provider},${encrypted}) ON CONFLICT(provider) DO UPDATE SET encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=now()`};
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
