@@ -9,7 +9,11 @@ export default function GoogleReviews(){
  fetch('/api/google-reviews',{cache:'no-store',signal:controller.signal}).then(r=>r.ok?r.json():null).then(d=>{if(active)setData(d)}).catch(()=>{});
  return()=>{active=false;controller.abort()};
  },[]);
- if(!data?.available)return null;
+ if(!data?.available)return <section className="max-w-7xl mx-auto px-6 py-12" aria-label="Google Maps reviews">
+ <h2 className="text-3xl font-bold text-gray-900">Google Maps reviews</h2>
+ <p className="text-gray-700 mt-2">Find the clinic on Google Maps to read or leave a Google review.</p>
+ <a className="inline-block mt-3 text-blue-700 underline" href="https://www.google.com/maps/search/?api=1&amp;query=Dr%20Sharif%20Shahid%20Endoscopic%20ENT%20Head%20%26%20Neck%20Surgery%20Clinic" target="_blank" rel="noopener noreferrer">Find clinic on Google Maps</a>
+ </section>;
  return <section className="max-w-7xl mx-auto px-6 py-12" aria-label="Google Maps reviews">
  <h2 className="text-3xl font-bold text-gray-900">Google Maps reviews</h2>
  <p className="text-gray-700 mt-2">{typeof data.rating==='number'?data.rating.toFixed(1)+' / 5':''}{typeof data.total==='number'?' · '+data.total+' Google ratings':''}</p>
