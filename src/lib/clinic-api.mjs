@@ -1,3 +1,4 @@
+import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gateway-live-verification.mjs';
 import {liveGatewaySetupEnabled} from './clinic-gateway-live-credentials.mjs';
 import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
@@ -260,13 +261,18 @@ export async function handle(req,action){try{
   const enabled=liveGatewaySetupEnabled()&&Boolean(db.liveGatewayCredentials);
   if(!enabled){if(method==='GET')return reply({enabled:false,providers:[]});fail(503,'Live merchant setup is not enabled')}
   await rate(db,req,'gateway-live-config',10,900);
-  if(method==='GET')return reply({enabled:true,providers:await db.liveGatewayCredentials.list()});
+  if(method==='GET')return reply({enabled:true,providers:await db.liveGatewayCredentials.list(),verificationSupported:{jazzcash:liveVerificationSupported('jazzcash'),easypaisa:liveVerificationSupported('easypaisa')}});
   if(!['jazzcash','easypaisa'].includes(b.provider))fail(400,'Unsupported provider');
   if(!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password required');
   if(b.action==='disable'){
    await db.liveGatewayCredentials.disable(b.provider);
    await audit(db,session.role,'gateway_live_disabled',b.provider);
    return reply({ok:true,state:'disabled'});
+  }
+  if(b.action==='verify'){
+   const result=await verifyStoredLiveGateway(b.provider,db.liveGatewayCredentials);
+   await audit(db,session.role,'gateway_live_verification_attempt',b.provider);
+   return reply({ok:true,verificationState:result.state});
   }
   if(b.action!=='save'||b.confirmLive!==true)fail(400,'Confirm provider-issued live credentials');
   const merchantId=text(b.merchantId,100,true),secret=text(b.secret,512,true);
@@ -276,7 +282,8 @@ export async function handle(req,action){try{
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(merchantId)||(b.provider==='easypaisa'&&(!/^\d{1,15}$/.test(merchantId)||username.includes(':')||!/^\d{1,30}$/.test(accountNum))))fail(400,'Invalid provider fields');
   const result=await db.liveGatewayCredentials.replace({provider:b.provider,merchantId,secret,extra,username,accountNum,environment:'live'});
   await audit(db,session.role,'gateway_live_credentials_saved',b.provider);
-  return reply({ok:true,...result});
+  const verification=await verifyStoredLiveGateway(b.provider,db.liveGatewayCredentials,{expectedRevision:result.credentialVersion});
+  return reply({ok:true,...result,verificationState:verification.state});
  }
  if(action==='gateway-preview-config'&&['GET','POST'].includes(method)){
   const session=await staff(req,db,['doctor']);

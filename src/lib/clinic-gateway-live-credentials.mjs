@@ -43,6 +43,19 @@ export function liveGatewayCredentials(sql){
    });
    return {provider:config.provider,credentialVersion:revision,state:'pending_verification'};
   },
+  // Never expose this method through a browser-facing list endpoint.
+  async loadCurrent(provider,env=process.env){
+   if(!validProvider(provider))throw Error('Unsupported gateway');
+   const [row]=await sql`SELECT provider,merchant_id AS "merchantId",credential_version AS "credentialVersion",encrypted_credentials AS "encryptedCredentials",state FROM public.clinic_gateway_live_credentials WHERE provider=${provider} AND is_current`;
+   if(!row)return null;
+   const config={provider:row.provider,merchantId:row.merchantId,credentialVersion:row.credentialVersion,environment:'live',disabled:row.state==='disabled'};
+   return config.disabled?config:{...config,...openGatewayCredentials(row,env)};
+  },
+  async saveVerificationIfCurrent({provider,merchantId,credentialVersion,state}){
+   if(!validProvider(provider)||!identifier(merchantId)||!identifier(credentialVersion)||!['active','verification_failed','pending_verification'].includes(state))return false;
+   const rows=await sql`UPDATE public.clinic_gateway_live_credentials SET state=${state} WHERE provider=${provider} AND merchant_id=${merchantId} AND credential_version=${credentialVersion} AND is_current AND state<>'disabled' RETURNING credential_version`;
+   return rows.length===1;
+  },
   async disable(provider){
    if(!validProvider(provider))throw Error('Unsupported gateway');
    return sql.begin(async tx=>{

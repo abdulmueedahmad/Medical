@@ -139,6 +139,22 @@ try{
  assert.equal(await liveStore.disable('jazzcash'),true);
  const liveStates=Object.fromEntries((await liveStore.list()).map(x=>[x.provider,x.state]));
  assert.deepEqual(liveStates,{easypaisa:'pending_verification',jazzcash:'disabled'});
+ // Verification orchestration is connected to real PostgreSQL revisions.
+ // Only mocked evidence is used here; the production adapter registry is empty.
+ const {verifyStoredLiveGateway,liveVerificationSupported}=await import('../src/lib/clinic-gateway-live-verification.mjs');
+ assert.equal(liveVerificationSupported('jazzcash'),false);
+ assert.deepEqual(await verifyStoredLiveGateway('jazzcash',liveStore,{env:liveEnv}),{state:'disabled'});
+ assert.deepEqual(await verifyStoredLiveGateway('easypaisa',liveStore,{env:liveEnv}),{state:'integration_unavailable'});
+ const epSnapshot=await liveStore.loadCurrent('easypaisa',liveEnv);
+ const syntheticVerifier=async snapshot=>({provider:snapshot.provider,merchantId:snapshot.merchantId,credentialVersion:snapshot.credentialVersion,environment:'live',status:'verified',onlinePaymentsAllowed:true});
+ assert.deepEqual(await verifyStoredLiveGateway('easypaisa',liveStore,{env:liveEnv,adapters:{easypaisa:syntheticVerifier}}),{state:'active'});
+ assert.equal((await liveStore.list()).find(v=>v.provider==='easypaisa').state,'active');
+ assert.deepEqual(await verifyStoredLiveGateway('easypaisa',liveStore,{env:liveEnv}),{state:'integration_unavailable'});
+ assert.equal((await liveStore.list()).find(v=>v.provider==='easypaisa').state,'pending_verification');
+ await liveStore.replace({provider:'easypaisa',merchantId:'43',secret:'rotated-password',extra:'synthetic-user',username:'synthetic-user',accountNum:'12345',environment:'live'},liveEnv);
+ assert.equal(await liveStore.saveVerificationIfCurrent({...epSnapshot,state:'active'}),false);
+ assert.deepEqual(await verifyStoredLiveGateway('easypaisa',liveStore,{env:liveEnv,expectedRevision:epSnapshot.credentialVersion}),{state:'configuration_changed'});
+
 
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
