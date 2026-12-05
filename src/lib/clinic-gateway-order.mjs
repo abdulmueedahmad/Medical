@@ -42,9 +42,14 @@ export async function verifyGatewayRevision(provider,{load,adapters,saveIfCurren
  if(snapshot.disabled===true)return {state:'disabled'};
  if(snapshot.environment!=='live')return {state:'sandbox_only'};
  const verify=Object.hasOwn(adapters??{},provider)?adapters[provider]:null;
- if(typeof verify!=='function')return {state:'integration_unavailable'};
+ // A missing adapter or failed connection must not leave an older active status usable.
+ const unavailable=async reason=>{
+  const saved=await saveIfCurrent({provider,merchantId:snapshot.merchantId,credentialVersion:snapshot.credentialVersion,state:'pending_verification'});
+  return {state:saved===true?reason:'configuration_changed'};
+ };
+ if(typeof verify!=='function')return unavailable('integration_unavailable');
  let evidence;
- try{evidence=await verify(snapshot)}catch{return {state:'verification_unavailable'}}
+ try{evidence=await verify(snapshot)}catch{return unavailable('verification_unavailable')}
  const state=gatewayActivationState(snapshot,evidence,true);
  if(!['active','verification_failed','pending_verification'].includes(state))return {state};
  // Store only normalized non-secret status; no provider response or credentials.

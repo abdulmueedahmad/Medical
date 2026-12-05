@@ -36,3 +36,14 @@ test('server verification orchestration saves only status for the current creden
  assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,adapters:{jazzcash:async()=>{throw Error('private provider failure')}}}),{state:'verification_unavailable'});
  assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,load:async()=>({...cfg,environment:'sandbox'})}),{state:'sandbox_only'});
 });
+
+test('provider outage or absent adapter invalidates saved active readiness for new checkout',async()=>{
+ const cfg={provider:'easypaisa',merchantId:'merchant-test',credentialVersion:'v1',environment:'live'};
+ const updates=[];
+ const deps={load:async()=>cfg,saveIfCurrent:async value=>{updates.push(value);return true}};
+ assert.deepEqual(await verifyGatewayRevision('easypaisa',{...deps,adapters:{}}),{state:'integration_unavailable'});
+ assert.deepEqual(await verifyGatewayRevision('easypaisa',{...deps,adapters:{easypaisa:async()=>{throw Error('offline')}}}),{state:'verification_unavailable'});
+ assert.equal(updates.length,2);
+ assert.ok(updates.every(v=>v.state==='pending_verification'&&v.credentialVersion==='v1'&&v.provider==='easypaisa'));
+ assert.deepEqual(await verifyGatewayRevision('easypaisa',{...deps,adapters:{},saveIfCurrent:async()=>false}),{state:'configuration_changed'});
+});
