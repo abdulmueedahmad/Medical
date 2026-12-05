@@ -1,6 +1,7 @@
 import {createHash,createHmac,randomInt,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
+import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
 const now=()=>new Date().toISOString(), hash=s=>createHash('sha256').update(s).digest('hex');
 class HttpError extends Error{constructor(status,message){super(message);this.status=status}}
 const fail=(s,m)=>{throw new HttpError(s,m)};
@@ -205,6 +206,14 @@ export async function handle(req,action){try{
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
   const percent=capacity?Math.round(metrics.usedBytes/capacity*1000)/10:null;
   return reply({usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=90?'high':percent>=80?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:5,checkedAt:now()});
+ }
+ if(action==='gateway-sandbox-test'&&method==='POST'){
+  const s=await staff(req,db,['doctor']);
+  if(process.env.VERCEL_ENV!=='preview'&&process.env.NODE_ENV==='production')fail(503,'Sandbox connection test is available on the preview deployment only');
+  await rate(db,req,'gateway-sandbox-test',5,900);
+  let checkout;try{checkout=await createSandboxCheckout({publicKey:b.publicKey,secretKey:b.secretKey})}catch{fail(400,'Sandbox connection failed. Check your sandbox keys and try again.')}
+  await audit(db,s.role,'safepay_sandbox_session_created','payment-gateway');
+  return reply(checkout);
  }
  if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(process.env.CLINIC_ENCRYPTION_KEY||'')&&(config.test||await db.staffPassword?.('admin')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
  if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!config||(!config.test&&!await db.staffPassword?.('admin'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const record={id:id(),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:text(b.service,160)||'Clinic appointment',status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=record.phone;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment already exists for this phone number today or an earlier request is still active. Please contact the clinic.');throw e}try{const notification=await notifyStaff(record.queueNumber);await db.update('appointments',record.id,{notification})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
