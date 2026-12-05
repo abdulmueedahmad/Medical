@@ -31,3 +31,23 @@ export function gatewayActivationState(config,evidence,adapterReady=false){
  if(evidence.status!=='verified'||evidence.onlinePaymentsAllowed!==true)return 'pending_verification';
  return 'active';
 }
+
+// Server-side verification orchestration. Adapters must be explicitly registered by
+// the application, never chosen from a URL or callback supplied by the browser.
+// The store's compare-and-set must reject a stale revision or a disabled gateway.
+export async function verifyGatewayRevision(provider,{load,adapters,saveIfCurrent}){
+ if(!providers.has(provider))throw Error('Unsupported gateway');
+ const snapshot=await load(provider);
+ if(!snapshot||snapshot.provider!==provider||!identifier(snapshot.merchantId)||!identifier(snapshot.credentialVersion))return {state:'unconfigured'};
+ if(snapshot.disabled===true)return {state:'disabled'};
+ if(snapshot.environment!=='live')return {state:'sandbox_only'};
+ const verify=Object.hasOwn(adapters??{},provider)?adapters[provider]:null;
+ if(typeof verify!=='function')return {state:'integration_unavailable'};
+ let evidence;
+ try{evidence=await verify(snapshot)}catch{return {state:'verification_unavailable'}}
+ const state=gatewayActivationState(snapshot,evidence,true);
+ if(!['active','verification_failed','pending_verification'].includes(state))return {state};
+ // Store only normalized non-secret status; no provider response or credentials.
+ const saved=await saveIfCurrent({provider,merchantId:snapshot.merchantId,credentialVersion:snapshot.credentialVersion,state});
+ return {state:saved===true?state:'configuration_changed'};
+}
