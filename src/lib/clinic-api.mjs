@@ -215,6 +215,20 @@ export async function handle(req,action){try{
   const percent=capacity?Math.round(metrics.usedBytes/capacity*1000)/10:null;
   return reply({usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=90?'high':percent>=80?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:5,checkedAt:now()});
  }
+ // Sandbox setup only: saved credentials never authorize live collection.
+ if(action==='gateway-preview-config'&&['GET','POST'].includes(method)){
+  const session=await staff(req,db,['doctor']);
+  if(process.env.VERCEL_ENV!=='preview'||!db.gatewayPreviewList||!db.gatewayPreviewSave)fail(503,'Preview gateway storage unavailable');
+  await rate(db,req,'gateway-preview-config',10,900);
+  if(method==='GET')return reply({providers:await db.gatewayPreviewList()});
+  if(!['jazzcash','easypaisa'].includes(b.provider))fail(400,'Unsupported provider');
+  if(!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password required');
+  if(b.environment!=='sandbox'||b.confirmSandbox!==true)fail(400,'Only sandbox credentials may be stored');
+  const merchantId=text(b.merchantId,160,true),secret=text(b.secret,512,true),extra=text(b.extra,512);
+  await db.gatewayPreviewSave(b.provider,seal({merchantId,secret,extra,environment:'sandbox'}));
+  await audit(db,session.role,'gateway_sandbox_configuration_saved',b.provider);
+  return reply({ok:true,status:'saved_unverified'});
+ }
  if(action==='gateway-sandbox-test'&&method==='POST'){
   const s=await staff(req,db,['doctor']);
   if(process.env.VERCEL_ENV!=='preview'&&process.env.NODE_ENV==='production')fail(503,'Sandbox connection test is available on the preview deployment only');

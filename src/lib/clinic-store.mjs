@@ -54,6 +54,8 @@ async function connectPostgres(){
   const counts=await sql`SELECT kind,count(*)::text AS count FROM public.clinic_items GROUP BY kind`;
   return {usedBytes:Number(size.bytes),itemBytes:Number(size.item_bytes),counts:Object.fromEntries(counts.map(r=>[r.kind,Number(r.count)]))};
  };
+ root.gatewayPreviewList=async()=>sql`SELECT provider,updated_at AS "updatedAt" FROM public.clinic_gateway_preview_config ORDER BY provider`;
+ root.gatewayPreviewSave=async(provider,encrypted)=>{await sql`INSERT INTO public.clinic_gateway_preview_config(provider,encrypted_credentials) VALUES (${provider},${encrypted}) ON CONFLICT(provider) DO UPDATE SET encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=now()`};
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
  root.createStaffPassword=async(role,passwordHash)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
  root.staffRecovery=async role=>{const [r]=await sql`SELECT recovery_email_encrypted,recovery_verified_at FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.recovery_verified_at?r.recovery_email_encrypted:null};
