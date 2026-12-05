@@ -63,6 +63,42 @@ try{
  assert.equal(unpaidReplay.doc.paymentStatus,'awaiting_gateway');
  const [replayNotices]=await sql`SELECT count(*)::int AS count FROM public.clinic_items WHERE kind='payment_notification' AND doc->>'orderId'=${replay.orderId}`;
  assert.equal(replayNotices.count,0);
+
+ // Notification outbox: separate delivery, no repeat sends, no patient data.
+ const {paymentNotificationOutbox,whatsappPaymentTransport}=await import('../src/lib/clinic-payment-notifications.mjs');
+ const outbox=paymentNotificationOutbox(sql);
+ assert.deepEqual(await outbox.dispatchOne(null),{state:'not_configured'});
+ const sentRoles=[];
+ const deliver=async payload=>{
+  assert.deepEqual(Object.keys(payload).sort(),['event','queueNumber','role']);
+  assert.equal(payload.queueNumber,987);
+  sentRoles.push(payload.role);
+  return payload.role==='doctor'?{state:'accepted',messageId:'synthetic-message'}:{state:'failed'};
+ };
+ assert.equal((await outbox.dispatchOne(deliver)).state,'failed');
+ assert.equal((await outbox.dispatchOne(deliver)).state,'accepted');
+ assert.equal((await outbox.dispatchOne(deliver)).state,'empty');
+ assert.deepEqual(sentRoles,['admin','doctor']);
+ const [stillPaid]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${booking.id}`;
+ assert.equal(stillPaid.doc.paymentStatus,'verified');
+ const stale={id:'synthetic-stale-notice',state:'sending',claimedAt:'2000-01-01T00:00:00.000Z'};
+ await sql`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('payment_notification',${stale.id},${sql.json(stale)})`;
+ assert.equal((await outbox.dispatchOne(deliver)).state,'empty');
+ const [unknownNotice]=await sql`SELECT doc FROM public.clinic_items WHERE kind='payment_notification' AND id=${stale.id}`;
+ assert.equal(unknownNotice.doc.state,'unconfirmed');
+ const fakeEnv={VERCEL_ENV:'production',CLINIC_WHATSAPP_ENABLED:'1',CLINIC_WHATSAPP_TOKEN:'synthetic-token',CLINIC_WHATSAPP_PHONE_ID:'123',CLINIC_WHATSAPP_API_VERSION:'v27.0',CLINIC_WHATSAPP_PAYMENT_VERIFIED_TEMPLATE:'test_payment',CLINIC_ADMIN_LOGIN_PHONE:'+923000000001',CLINIC_DOCTOR_LOGIN_PHONE:'+923000000002'};
+ assert.equal(whatsappPaymentTransport({...fakeEnv,VERCEL_ENV:'preview'}),null);
+ const transport=whatsappPaymentTransport(fakeEnv,async(url,options)=>{
+  assert.equal(new URL(url).origin,'https://graph.facebook.com');
+  assert.equal(options.redirect,'error');
+  const body=JSON.parse(options.body);
+  assert.equal(body.to,'923000000002');
+  assert.equal(body.template.components[0].parameters[0].text,'987');
+  assert.ok(!options.body.includes('synthetic-token'));
+  return {ok:true,json:async()=>({messages:[{id:'synthetic-message'}]})};
+ });
+ assert.deepEqual(await transport({role:'doctor',event:'payment_verified',queueNumber:987}),{state:'accepted',messageId:'synthetic-message'});
+
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
  provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,
