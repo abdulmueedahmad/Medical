@@ -269,6 +269,7 @@ export async function handle(req,action){try{
    await audit(db,session.role,'gateway_live_disabled',b.provider);
    return reply({ok:true,state:'disabled'});
   }
+  if(b.provider==='easypaisa')fail(409,'Easypaisa live integration is deferred until its merchant contract is verified');
   if(b.action==='verify'){
    const result=await verifyStoredLiveGateway(b.provider,db.liveGatewayCredentials);
    await audit(db,session.role,'gateway_live_verification_attempt',b.provider);

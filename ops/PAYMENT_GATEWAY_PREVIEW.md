@@ -48,3 +48,6 @@ Both live and sandbox gateway administration require a doctor session; productio
 
 ## Staff payment visibility
 Both staff roles have a read-only in-app notification feed restricted to the current recipient, with WhatsApp acceptance explicitly distinguished from confirmed delivery. Doctor alone can read late-payment reconciliation records. The review list is independent of gateway enablement and never performs automatic refunds or changes appointment status. It is capped at 100 latest exceptions pending a fuller reconciliation workflow. No live payment provider adapter, scheduler configuration, or production migration has been activated.
+
+## Release scope: JazzCash first
+The initial live setup is restricted to JazzCash; Easypaisa live save/verification is rejected by the server and disabled in the form. Existing manual payment functionality is not removed. Easypaisa can be revisited after its current provider contract is available. JazzCash still needs approved production endpoints and final status/capability verification semantics before real checkout is released. Public sandbox documentation does not authorize live processing.
