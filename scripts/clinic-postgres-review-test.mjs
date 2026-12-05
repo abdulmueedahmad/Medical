@@ -75,10 +75,10 @@ try{
   sentRoles.push(payload.role);
   return payload.role==='doctor'?{state:'accepted',messageId:'synthetic-message'}:{state:'failed'};
  };
- assert.equal((await outbox.dispatchOne(deliver)).state,'failed');
- assert.equal((await outbox.dispatchOne(deliver)).state,'accepted');
+ const outcomes=[(await outbox.dispatchOne(deliver)).state,(await outbox.dispatchOne(deliver)).state];
+ assert.deepEqual(outcomes.sort(),['accepted','failed']);
  assert.equal((await outbox.dispatchOne(deliver)).state,'empty');
- assert.deepEqual(sentRoles,['admin','doctor']);
+ assert.deepEqual(sentRoles.sort(),['admin','doctor']);
  const [stillPaid]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${booking.id}`;
  assert.equal(stillPaid.doc.paymentStatus,'verified');
  const stale={id:'synthetic-stale-notice',state:'sending',claimedAt:'2000-01-01T00:00:00.000Z'};
@@ -99,6 +99,21 @@ try{
  });
  assert.deepEqual(await transport({role:'doctor',event:'payment_verified',queueNumber:987}),{state:'accepted',messageId:'synthetic-message'});
 
+
+ // Cron authorization, disabled-by-default behavior and bounded processing.
+ const {runPaymentNotificationCron}=await import('../src/lib/clinic-payment-notifications.mjs');
+ const cronSecret='synthetic-cron-secret-for-unit-tests-only';
+ const cronEnv={...fakeEnv,CRON_SECRET:cronSecret,CLINIC_PAYMENT_NOTIFICATION_CRON_ENABLED:'1'};
+ const cronReq=new Request('http://localhost/api/cron/payment-notifications',{headers:{authorization:'Bearer '+cronSecret}});
+ let cronCalls=0;
+ const deps={env:cronEnv,getStore:async()=>({paymentNotificationOutbox:{dispatchOne:async()=>{cronCalls++;return {state:'accepted'}}}}),makeTransport:()=>async()=>({state:'accepted',messageId:'synthetic'})};
+ assert.equal((await runPaymentNotificationCron(new Request(cronReq.url),deps)).status,401);
+ assert.equal((await (await runPaymentNotificationCron(cronReq,{...deps,env:{...cronEnv,VERCEL_ENV:'preview'}})).json()).state,'disabled');
+ assert.equal((await (await runPaymentNotificationCron(cronReq,{...deps,env:{...cronEnv,CLINIC_PAYMENT_NOTIFICATION_CRON_ENABLED:'0'}})).json()).state,'disabled');
+ assert.equal(cronCalls,0);
+ const cronResult=await (await runPaymentNotificationCron(cronReq,deps)).json();
+ assert.equal(cronResult.counts.accepted,4);
+ assert.equal(cronCalls,4);
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
  provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,

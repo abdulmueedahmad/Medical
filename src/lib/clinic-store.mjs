@@ -1,3 +1,4 @@
+import {paymentNotificationOutbox} from './clinic-payment-notifications.mjs';
 import {previewGatewayLedger} from './clinic-gateway-preview-ledger.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
@@ -50,6 +51,7 @@ async function connectPostgres(){
   nextQueue:async()=>{const [r]=await q`UPDATE public.clinic_queue_counter SET number=number+1 WHERE id=1 RETURNING number`;const value=Number(r.number);if(!Number.isSafeInteger(value))throw Error('Queue number overflow');return value}
  });
  const root=adapter(sql);
+ root.paymentNotificationOutbox=paymentNotificationOutbox(sql);
  root.storageMetrics=async()=>{
   const [size]=await sql`SELECT pg_database_size(current_database())::text AS bytes,pg_total_relation_size('public.clinic_items')::text AS item_bytes`;
   const counts=await sql`SELECT kind,count(*)::text AS count FROM public.clinic_items GROUP BY kind`;
