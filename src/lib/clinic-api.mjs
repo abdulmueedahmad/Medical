@@ -1,3 +1,4 @@
+import {answerClinicWithAI} from './clinic-chat-ai.mjs';
 import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gateway-live-verification.mjs';
 import {liveGatewaySetupEnabled} from './clinic-gateway-live-credentials.mjs';
 import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
@@ -455,6 +456,6 @@ export async function handle(req,action){try{
   });
   return reply({ok:true})
  }
- if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerChat(text(b.message,1000,true),b.consent===true))}
+ if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerClinicWithAI(text(b.message,1000,true),b.consent===true))}
  fail(404,'Unknown endpoint');
  }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status);console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}

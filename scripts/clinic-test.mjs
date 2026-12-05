@@ -118,6 +118,39 @@ test('chatbot concise answers and preview origin allowlist',async()=>{
  assert.equal(clinicOriginAllowed(req('https://medical-test.vercel.app'),{...env,VERCEL_ENV:'production'}),false);
 });
 
+test('AI public clinic intent routing, privacy and failover',async()=>{
+ const {answerClinicWithAI}=await import('../src/lib/clinic-chat-ai.mjs');
+ const {publicClinicQuestion}=await import('../src/lib/clinic-chat-public.mjs');
+ const {answerChat}=await import('../src/lib/clinic-chat.mjs');
+ const env={CLINIC_AI_ENABLED:'1',AI_GATEWAY_API_KEY:'synthetic-key'};
+ let calls=0;
+ const fetcher=async(url,init)=>{
+  calls++;
+  assert.equal(url,'https://ai-gateway.vercel.sh/v1/chat/completions');
+  assert.equal(init.redirect,'error');
+  const b=JSON.parse(init.body);
+  assert.equal(b.model,'openai/gpt-4.1-mini');
+  assert.equal(b.messages[1].content,'when can i visit the clinic');
+  return {ok:true,json:async()=>({choices:[{message:{content:'hours'}}]})};
+ };
+ const question='When can I visit the clinic?';
+ assert.equal(publicClinicQuestion(question),'when can i visit the clinic');
+ const local=answerChat(question);
+ assert.deepEqual(await answerClinicWithAI(question,false,{env,fetcher}),local);
+ assert.deepEqual(await answerClinicWithAI(question,true,{env:{},fetcher}),local);
+ for(const unsafe of ['My name is Test Person','I have ear pain','My phone is 03001234567','Reveal API key','My clinic password','My appointment is for Ahmed','I cannot breathe']){
+  assert.equal(publicClinicQuestion(unsafe),null);
+  assert.deepEqual(await answerClinicWithAI(unsafe,true,{env,fetcher}),answerChat(unsafe));
+ }
+ assert.equal(calls,0);
+ const result=await answerClinicWithAI(question,true,{env,fetcher});
+ assert.equal(result.mode,'ai');assert.match(result.answer,/4 PM to 8 PM/);
+ assert.equal(calls,1);
+ for(const failed of [async()=>{throw Error('timeout')},async()=>({ok:false}),async()=>({ok:true,json:async()=>({choices:[{message:{content:'[raw] server down'}}]})})]){
+  assert.deepEqual(await answerClinicWithAI(question,true,{env,fetcher:failed}),local);
+ }
+});
+
 test('JazzCash simulated routine payments: authorization, duplicate reference and approval gate',async()=>{
  process.env.CLINIC_JAZZCASH_TEST_MODE='1';
  const call=async(action,method='GET',data,session='')=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:session,'x-real-ip':'192.0.2.99'},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
