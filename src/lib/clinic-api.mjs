@@ -1,3 +1,4 @@
+import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
 import {createHash,createHmac,randomInt,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
@@ -216,6 +217,23 @@ export async function handle(req,action){try{
   return reply({usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=90?'high':percent>=80?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:5,checkedAt:now()});
  }
  // Sandbox setup only: saved credentials never authorize live collection.
+ // Doctor-only, explicit sandbox transaction. Never activates live payments.
+ if(action==='gateway-jazzcash-sandbox-checkout'&&method==='POST'){
+  const s=await staff(req,db,['doctor']);
+  if(process.env.VERCEL_ENV!=='preview'||!db.gatewayPreviewLoad)fail(503,'Sandbox checkout unavailable');
+  await rate(db,req,'gateway-jazzcash-sandbox-checkout',3,900);
+  if(!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password required');
+  if(b.confirmSandbox!==true)fail(400,'Confirm provider-issued sandbox payer details only');
+  const phone=text(b.phone,11,true),cnic=text(b.cnic,6,true);
+  if(!/^03[0-9]{9}$/.test(phone)||!/^\d{6}$/.test(cnic))fail(400,'Invalid sandbox payer details');
+  const encrypted=await db.gatewayPreviewLoad('jazzcash');
+  if(!encrypted)fail(400,'Save JazzCash sandbox credentials first');
+  const cfg=unseal(encrypted);
+  if(cfg.environment!=='sandbox'||!cfg.extra)fail(400,'Save sandbox merchant password and integrity salt first');
+  let result;try{result=await testJazzCashSandboxPurchase({merchantId:cfg.merchantId,password:cfg.secret,integritySalt:cfg.extra,phone,cnic})}catch{fail(400,'Invalid sandbox configuration')}
+  await audit(db,s.role,'jazzcash_sandbox_purchase_attempt',result.transactionId);
+  return reply(result);
+ }
  if(action==='gateway-preview-config'&&['GET','POST'].includes(method)){
   const session=await staff(req,db,['doctor']);
   if(process.env.VERCEL_ENV!=='preview'||!db.gatewayPreviewList||!db.gatewayPreviewSave)fail(503,'Preview gateway storage unavailable');

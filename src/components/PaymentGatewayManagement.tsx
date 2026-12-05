@@ -19,11 +19,23 @@ function WalletSandboxSetup(){
  <label className="flex gap-2"><input required type="checkbox" name="confirmSandbox"/>I am using sandbox credentials only.</label>
  <button disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy?'Saving…':'Save sandbox configuration'}</button>{message&&<p role="status">{message}</p>}</form>;
 }
+function JazzCashSandboxCheckout(){
+ const [busy,setBusy]=useState(false),[result,setResult]=useState('');
+ return <form className="border rounded-xl p-4 space-y-3" onSubmit={async e=>{e.preventDefault();if(busy)return;const form=e.currentTarget;const d=new FormData(form);setBusy(true);setResult('');try{const r=await fetch('/api/clinic/gateway-jazzcash-sandbox-checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:d.get('phone'),cnic:d.get('cnic'),password:d.get('password'),confirmSandbox:d.get('confirmSandbox')==='on'})});const v=await r.json();if(!r.ok)throw Error(v.error||'Sandbox checkout failed');setResult('Sandbox result: '+v.status+' · reference '+v.transactionId+'. No live payment activated. If unknown, check inquiry before retrying.')}catch(err){setResult(err instanceof Error?err.message:'Sandbox unavailable')}finally{form.reset();setBusy(false)}}}>
+ <h3 className="font-bold">JazzCash sandbox checkout</h3><p className="text-sm text-gray-600">First save JazzCash sandbox merchant ID, merchant password as API secret, and integrity salt as additional credential. Use only test payer values issued by JazzCash. This initiates a test transaction, not a live payment or merchant activation.</p>
+ <label className="block">Sandbox mobile number<input name="phone" required pattern="03[0-9]{9}" maxLength={11} autoComplete="off" className="block border rounded p-2 w-full"/></label>
+ <label className="block">Sandbox CNIC last six digits<input name="cnic" required pattern="[0-9]{6}" maxLength={6} type="password" autoComplete="off" className="block border rounded p-2 w-full"/></label>
+ <label className="block">Current doctor password<input name="password" required type="password" autoComplete="current-password" className="block border rounded p-2 w-full"/></label>
+ <label className="flex gap-2"><input type="checkbox" required name="confirmSandbox"/>I confirm these are JazzCash-issued sandbox test values only.</label>
+ <button disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy?'Testing…':'Run sandbox checkout'}</button>{result&&<p role="status" className="text-sm">{result}</p>}
+ </form>;
+}
 export default function PaymentGatewayManagement(){
  return <section className="bg-white rounded-xl border p-5 space-y-5">
  <div><h2 className="text-2xl font-bold">Payment gateway management</h2><p className="mt-2 text-gray-600">Doctor-only setup. Complete identity and business verification on the provider's official website. No identity documents, wallet PINs or OTPs are collected by the clinic.</p></div>
  <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Automatic online payments: not active. Merchant setup and provider verification are required. Existing manual transfer verification is unchanged. Sandbox credentials cannot activate live payments.</p>
  <div className="grid gap-4 sm:grid-cols-2">{providers.map(p=><article key={p.name} className="border rounded-xl p-4 space-y-3"><h3 className="font-bold text-lg">{p.name}</h3><p className="text-sm text-gray-700">{p.note}</p><a className="inline-block underline text-blue-700 font-semibold" href={p.url} target="_blank" rel="noopener noreferrer">Open official merchant portal</a><p className="text-xs text-gray-600">Approval and rejection status: check provider portal.</p></article>)}</div>
  <WalletSandboxSetup/>
+ <JazzCashSandboxCheckout/>
  </section>;
 }

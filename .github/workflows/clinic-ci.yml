@@ -21,7 +21,7 @@ jobs:
       - name: Isolated SQLite and simulated payment / SMS tests
         run: npm run clinic:test
       - name: Safepay sandbox adapter tests (mocked provider)
-        run: node --test scripts/clinic-safepay-sandbox-test.mjs scripts/clinic-jazzcash-signature-test.mjs scripts/clinic-jazzcash-inquiry-test.mjs scripts/clinic-gateway-order-test.mjs
+        run: node --test scripts/clinic-safepay-sandbox-test.mjs scripts/clinic-jazzcash-signature-test.mjs scripts/clinic-jazzcash-inquiry-test.mjs scripts/clinic-gateway-order-test.mjs scripts/clinic-jazzcash-purchase-test.mjs
       - name: Verify production compilation
         run: npm run build
 
