@@ -46,6 +46,21 @@ await t.test('payment gateway management rejects anonymous and admin access on t
  assert.equal((await req('gateway-live-config','GET',undefined,doctor)).status,200);
  assert.equal((await req('gateway-live-config','POST',{action:'save',provider:'jazzcash'},doctor)).status,503);
 });
+await t.test('payment notification recipient isolation and doctor-only reconciliation',async()=>{
+ const db=await store();
+ const stamp=new Date().toISOString();
+ for(const role of ['doctor','admin'])await db.insert('payment_notification',{id:'notice-'+role,role,event:'payment_verified',queueNumber:123,createdAt:stamp,state:'accepted',messageId:'PRIVATE_MESSAGE_ID',claim:'PRIVATE_CLAIM',secret:'PRIVATE_SECRET'});
+ assert.equal((await req('payment-notifications')).status,401);
+ for(const [role,session] of [['admin',admin],['doctor',doctor]]){
+  const result=await req('payment-notifications','GET',undefined,session);
+  assert.equal(result.status,200);
+  assert.deepEqual(result.data.notices,[{id:'notice-'+role,queueNumber:123,event:'payment_verified',createdAt:stamp,delivery:'accepted'}]);
+  assert.ok(!JSON.stringify(result.data).includes('PRIVATE_'));
+ }
+ assert.equal((await req('gateway-payment-review')).status,401);
+ assert.equal((await req('gateway-payment-review','GET',undefined,admin)).status,403);
+ assert.deepEqual((await req('gateway-payment-review','GET',undefined,doctor)).data,{available:false,items:[]});
+});
 await t.test('doctor-only patient history; encrypted storage',async()=>{assert.equal((await req('patients','GET',undefined,admin)).status,403);const p=await req('patient','POST',{name:'Test Patient',phone:'03001234567',notes:'private note'},doctor);assert.equal(p.status,201);patientId=p.data.id;assert.equal((await req('link','POST',{patientId,appointmentId},doctor)).status,200);const r=await req('history','POST',{patientId,visitDate:'2025-01-01',diagnosis:'PRIVATE_DIAGNOSIS',medicines:'PRIVATE_MEDICINE',operation:'PRIVATE_OPERATION',operationDate:'2025-01-01'},doctor);assert.equal(r.status,201);assert.equal((await req('history','GET',undefined,admin,'?patientId='+patientId)).status,403);assert.equal((await req('history','GET',undefined,'','?patientId='+patientId)).status,401);assert.equal((await req('history','GET',undefined,doctor,'?patientId='+patientId)).data.records[0].diagnosis,'PRIVATE_DIAGNOSIS');const db=await store();assert.ok(!JSON.stringify(await db.list('records')).includes('PRIVATE_DIAGNOSIS'));assert.equal((await req('complete','POST',{id:appointmentId},doctor)).status,200)});
 await t.test('FIFO, same-day duplicate prevention, concurrent requests and ordered slots',async()=>{
 const a=await req('book','POST',{firstName:'Duplicate',lastName:'Same day',phone:'+923001234567',consent:true});assert.equal(a.status,409);

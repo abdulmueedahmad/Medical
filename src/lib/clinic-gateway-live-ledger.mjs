@@ -5,6 +5,9 @@ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const providerOK=v=>v==='jazzcash'||v==='easypaisa';
 export function liveGatewayLedger(sql){
  return {
+  async listReview(){
+   return sql`SELECT order_id AS "orderId",appointment_id AS "appointmentId",provider,amount_minor AS "amountMinor",currency,paid_at AS "paidAt" FROM public.clinic_gateway_live_orders WHERE requires_review AND state='paid' ORDER BY paid_at DESC,order_id LIMIT 100`;
+  },
   async reserve({appointmentId,provider,credentialVersion}){
    if(typeof appointmentId!=='string'||!providerOK(provider)||!uuid(credentialVersion))return {status:'rejected'};
    return sql.begin(async tx=>{

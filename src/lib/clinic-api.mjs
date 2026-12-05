@@ -344,6 +344,24 @@ export async function handle(req,action){try{
   if(changedQueue!==undefined)await notifyPaymentStaff(db,appointmentId,changedQueue,'payment_verified');
   return reply({ok:true});
  }
+ // In-app notices expose only the signed-in recipient's payment status, never merchant or patient secrets.
+ if(action==='payment-notifications'&&method==='GET'){
+  const session=await staff(req,db,['doctor','admin']);
+  await rate(db,req,'payment-notifications',60,60);
+  const rows=await db.list('payment_notification',{role:session.role},100);
+  const notices=rows.filter(r=>r.event==='payment_verified'&&Number.isSafeInteger(r.queueNumber)&&r.queueNumber>0).map(r=>({
+   id:r.id,queueNumber:r.queueNumber,event:'payment_verified',createdAt:r.createdAt,
+   delivery:['pending','sending','accepted','failed','unconfirmed'].includes(r.state)?r.state:'unconfirmed'
+  }));
+  return reply({notices});
+ }
+ if(action==='gateway-payment-review'&&method==='GET'){
+  await staff(req,db,['doctor']);
+  await rate(db,req,'gateway-payment-review',30,60);
+  if(!db.liveGatewayLedger)return reply({available:false,items:[]});
+  // Independent of current merchant enablement; historical funds remain reviewable.
+  return reply({available:true,items:await db.liveGatewayLedger.listReview()});
+ }
  if(action==='appointments'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);const url=new URL(req.url),filter={};const status=url.searchParams.get('status');if(['pending','approved','rejected','completed','cancelled'].includes(status))filter.status=status;const {items:rows,nextOffset}=await page(db,req,'appointments',filter);await audit(db,s.role,'list_appointments','appointments');return reply({appointments:rows.map(r=>appointment(r,s.role)),nextOffset})}
  if(action==='approve'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);const appointmentId=text(b.id,80,true);await db.queueTransaction(async tx=>{const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');if(!['pending','approved'].includes(row.status))fail(409,'Appointment closed');if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');const status=b.status;if(!['approved','rejected','cancelled'].includes(status))fail(400,'Invalid status');let changes={status,updatedAt:now()};if(status==='approved'){if(paymentMethods.includes(row.paymentMethod)&&row.paymentStatus!=='verified')fail(409,'Online payment must be verified before appointment approval');if(row.status==='pending'){const [first]=await tx.list('appointments',{status:'pending'},1);if(first?.id!==row.id)fail(409,'Approve the earliest pending queue number first.')}const day=date(b.date,true),time=text(b.time,5,true);if(day<today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||new Date(`${day}T${time}:00+05:00`).getTime()<=Date.now())fail(400,'Select a future date and time (Pakistan time)');changes={...changes,scheduledDate:day,scheduledTime:time,slot:day+'T'+time};for(let offset=0;;offset+=250){const approved=await tx.list('appointments',{status:'approved'},250,offset);if(approved.some(a=>a.id!==row.id&&((a.queueNumber<row.queueNumber&&a.slot>=changes.slot)||(a.queueNumber>row.queueNumber&&a.slot<=changes.slot))))fail(409,'Select a time that preserves the first-come, first-served queue order.');if(approved.length<250)break}}else{changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null}try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}});await audit(db,s.role,b.status,appointmentId);return reply({ok:true})}
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}

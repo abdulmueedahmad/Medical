@@ -191,6 +191,13 @@ try{
  const [late]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${b2.id}`;
  assert.equal(late.doc.status,'cancelled');
  assert.equal(late.doc.paymentStatus,'awaiting_gateway');
+ const reviewItems=await liveLedger.listReview();
+ assert.equal(reviewItems.length,1);
+ assert.equal(reviewItems[0].orderId,o2.orderId);
+ assert.equal(reviewItems[0].amountMinor,200000);
+ assert.equal(reviewItems[0].appointmentId,b2.id);
+ assert.ok(!JSON.stringify(reviewItems).includes('merchant'));
+ assert.ok(!JSON.stringify(reviewItems).includes('fingerprint'));
 
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
