@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newGatewayOrder,matchGatewayEvidence,gatewayActivationState} from '../src/lib/clinic-gateway-order.mjs';
+import {newGatewayOrder,matchGatewayEvidence,gatewayActivationState,verifyGatewayRevision} from '../src/lib/clinic-gateway-order.mjs';
 const make=(provider='jazzcash',appointmentId='booking-one')=>newGatewayOrder({provider,appointmentId,merchantId:'merchant-test',credentialVersion:'v1',now:1000});
 const evidence=o=>({provider:o.provider,merchantId:o.merchantId,orderId:o.orderId,appointmentId:o.appointmentId,amountMinor:200000,currency:'PKR',finalState:'paid',providerTransactionId:'txn-test-1',paidAt:2000});
 test('each visit gets a separate server-generated order and the fee is fixed',()=>{const a=make(),b=make('jazzcash','booking-two');assert.notEqual(a.orderId,b.orderId);assert.equal(a.amountMinor,200000);assert.equal(a.state,'pending');assert.ok(Object.isFrozen(a));assert.equal(matchGatewayEvidence(b,evidence(a)),null)});
@@ -22,4 +22,17 @@ test('live activation requires trusted provider verification of the current cred
   assert.equal(gatewayActivationState({...cfg,disabled:true},verified,true),'disabled');
   assert.equal(gatewayActivationState(cfg,{...verified,provider:provider==='jazzcash'?'easypaisa':'jazzcash'},true),'pending_verification');
  }
+});
+
+test('server verification orchestration saves only status for the current credential revision',async()=>{
+ const cfg={provider:'jazzcash',merchantId:'merchant-test',credentialVersion:'v1',environment:'live',secret:'synthetic-secret'};
+ const evidence={provider:cfg.provider,merchantId:cfg.merchantId,credentialVersion:cfg.credentialVersion,environment:'live',status:'verified',onlinePaymentsAllowed:true};
+ let saved=null;
+ const deps={load:async()=>cfg,adapters:{jazzcash:async()=>evidence},saveIfCurrent:async v=>{saved=v;return true}};
+ assert.deepEqual(await verifyGatewayRevision('jazzcash',deps),{state:'active'});
+ assert.deepEqual(saved,{provider:'jazzcash',merchantId:'merchant-test',credentialVersion:'v1',state:'active'});
+ assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,saveIfCurrent:async()=>false}),{state:'configuration_changed'});
+ assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,adapters:{}}),{state:'integration_unavailable'});
+ assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,adapters:{jazzcash:async()=>{throw Error('private provider failure')}}}),{state:'verification_unavailable'});
+ assert.deepEqual(await verifyGatewayRevision('jazzcash',{...deps,load:async()=>({...cfg,environment:'sandbox'})}),{state:'sandbox_only'});
 });
