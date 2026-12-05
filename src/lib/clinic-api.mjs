@@ -14,6 +14,31 @@ function seal(obj){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key()
 function unseal(s){const [iv,tag,data]=s.split('.').map(x=>Buffer.from(x,'base64'));const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString())}
 function passwordOK(p,encoded){if(typeof p!=='string'||p.length>256||!encoded)return false;const [salt,h]=encoded.split(':');if(!/^[a-f0-9]{32}$/i.test(salt||'')||!/^[a-f0-9]{128}$/i.test(h||''))return false;return timingSafeEqual(scryptSync(p,salt,64),Buffer.from(h,'hex'))}
 
+// Staff phone allowlist is private server configuration.
+function allowedStaffPhone(role){
+ if(!['admin','doctor'].includes(role))fail(401,'Invalid login');
+ const admin=process.env.CLINIC_ADMIN_LOGIN_PHONE,doctor=process.env.CLINIC_DOCTOR_LOGIN_PHONE;
+ if(!/^\+923\d{9}$/.test(admin||'')||!/^\+923\d{9}$/.test(doctor||'')||admin===doctor)fail(503,'Staff phone verification is not configured');
+ return role==='admin'?admin:doctor;
+}
+function requireStaffPhone(role,value){
+ const allowed=allowedStaffPhone(role);let normalized;
+ try{normalized=phone(value)}catch{fail(401,'Invalid login')}
+ if(normalized!==allowed)fail(401,'Invalid login');return allowed;
+}
+function staffPhoneBinding(role,to){return createHmac('sha256',key()).update(JSON.stringify(['staff-phone-v1',role,to])).digest('hex')}
+async function verifySms(to,code){
+ const service=process.env.CLINIC_VERIFY_SERVICE_SID,user=process.env.CLINIC_VERIFY_API_KEY,secret=process.env.CLINIC_VERIFY_API_SECRET;
+ if(!/^VA[0-9a-f]{32}$/i.test(service||'')||!/^SK[0-9a-f]{32}$/i.test(user||'')||!secret)fail(503,'SMS verification is not configured. Contact the clinic owner.');
+ const checking=code!==undefined;
+ const params=new URLSearchParams(checking?{To:to,Code:code}:{To:to,Channel:'sms'});
+ let response,result;
+ try{response=await fetch('https://verify.twilio.com/v2/Services/'+service+'/'+(checking?'VerificationCheck':'Verifications'),{method:'POST',headers:{Authorization:'Basic '+Buffer.from(user+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});result=await response.json()}catch{fail(503,'SMS verification unavailable')}
+ if(checking&&[400,404].includes(response.status))return false;
+ if(response.status===429)fail(429,'Too many verification attempts. Try again later.');
+ if(!response.ok)fail(503,'SMS verification unavailable');
+ return result.to===to&&result.service_sid===service&&result.status===(checking?'approved':'pending');
+}
 function staffOtpHash(role,purpose,challengeId,otp){return createHmac('sha256',key()).update(JSON.stringify(['staff-otp',role,purpose,challengeId,otp])).digest('hex')}
 function mailConfigured(){return Boolean(process.env.CLINIC_SMTP_HOST&&process.env.CLINIC_SMTP_USER&&process.env.CLINIC_SMTP_PASSWORD&&process.env.CLINIC_EMAIL_FROM)}
 // Owner-controlled launch gate. The flag is an attestation, not a backup health probe.
@@ -37,7 +62,7 @@ const cookieName='clinic_session';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json',...extra}});
 function cookie(req,value,maxAge){return `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${new URL(req.url).protocol==='https:'||process.env.VERCEL?'; Secure':''}`}
-async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');return s}
+async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');if(s.phoneBinding!==staffPhoneBinding(s.role,allowedStaffPhone(s.role)))fail(401,'Sign in again with phone verification');return s}
 async function audit(db,role,action,target){await db.insert('audit',{id:id(),role,action,target,createdAt:now()})}
 async function rate(db,req,action,limit,seconds){const ip=(req.headers.get('x-real-ip')||req.headers.get('x-forwarded-for')||'local').split(',')[0];const bucket=Math.floor(Date.now()/(seconds*1000));const key=hash(`${action}|${ip}|${bucket}`);for(let i=0;i<limit;i++){try{await db.insert('rate',{id:key+'-'+i,createdAt:now(),expiresAt:new Date((bucket+2)*seconds*1000)});return}catch(e){if(!duplicate(e))throw e}}fail(429,'Too many requests; try again later')}
 
@@ -115,7 +140,7 @@ export async function handle(req,action){try{
  if(['staff-setup-start','staff-reset-start'].includes(action)&&method==='POST'){
   const purpose=action==='staff-setup-start'?'setup':'reset';
   await rate(db,req,'staff-email-'+purpose,5,900);
-  const role=b.role;if(!['admin','doctor'].includes(role))fail(400,'Invalid account');
+  const role=b.role;requireStaffPhone(role,b.phone);
   if(!db.issueStaffChallenge||!db.staffRecovery)fail(503,'Email verification unavailable');
   if(!mailConfigured())fail(503,'Email verification is not configured. Contact the clinic owner.');
   const address=email(b.recoveryEmail).toLowerCase();if(!address)fail(400,'Enter your recovery email');
@@ -139,7 +164,7 @@ export async function handle(req,action){try{
  if(['staff-setup','staff-reset'].includes(action)&&method==='POST'){
   const purpose=action==='staff-setup'?'setup':'reset';
   await rate(db,req,'staff-verify-'+purpose,10,900);
-  const role=b.role;if(!['admin','doctor'].includes(role))fail(400,'Invalid account');
+  const role=b.role;requireStaffPhone(role,b.phone);
   if(!db.finishStaffChallenge)fail(503,'Email verification unavailable');
   if(purpose==='setup'){
    const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
@@ -153,7 +178,17 @@ export async function handle(req,action){try{
   await audit(db,role,purpose==='setup'?'initial_staff_setup':'staff_password_reset','staff');
   return reply({ok:true},purpose==='setup'?201:200);
  }
- if(action==='login'&&method==='POST'){await rate(db,req,'login',8,900);const role=b.role;if(!['admin','doctor'].includes(role))fail(401,'Invalid login');const stored=db.staffPassword?await db.staffPassword(role):null;const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)})}
+ if(['login-start','login'].includes(action)&&method==='POST'){
+  const starting=action==='login-start';await rate(db,req,action,starting?5:8,900);
+  const role=b.role,to=requireStaffPhone(role,b.phone);
+  const stored=db.staffPassword?await db.staffPassword(role):null;
+  const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
+  if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();
+  if(starting){if(!await verifySms(to))fail(503,'SMS verification unavailable');return reply({ok:true})}
+  if(typeof b.smsCode!=='string'||!/^\d{6}$/.test(b.smsCode)||!await verifySms(to,b.smsCode))fail(401,'Invalid or expired SMS code');
+  const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});
+  await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)});
+ }
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
  if(action==='database-storage'&&method==='GET'){
