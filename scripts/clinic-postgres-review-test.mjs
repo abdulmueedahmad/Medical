@@ -38,6 +38,27 @@ try{
   const [unpaid]=await sql`SELECT state FROM public.clinic_gateway_preview_orders WHERE order_id=${b.orderId}`;
   assert.equal(unpaid.state,'pending');
  }
+
+ // Preview-only credential rotation and stale verification rejection, with synthetic data.
+ await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
+ provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,
+ encrypted_credentials text NOT NULL, disabled boolean NOT NULL DEFAULT false,
+ state text NOT NULL DEFAULT 'pending_verification', updated_at timestamptz NOT NULL DEFAULT now())`;
+ const {previewGatewayRevisions}=await import('../src/lib/clinic-gateway-preview-ledger.mjs');
+ const revisions=previewGatewayRevisions(sql);
+ const firstVersion=await revisions.replace({provider:'jazzcash',merchantId:'synthetic-merchant',encryptedCredentials:'synthetic-encrypted-placeholder'});
+ const otherVersion=await revisions.replace({provider:'easypaisa',merchantId:'synthetic-merchant',encryptedCredentials:'synthetic-encrypted-placeholder'});
+ const evidence={provider:'jazzcash',merchantId:'synthetic-merchant',credentialVersion:firstVersion,state:'active'};
+ assert.equal(await revisions.saveIfCurrent(evidence),true);
+ assert.equal((await revisions.status('jazzcash')).state,'active');
+ const nextVersion=await revisions.replace({provider:'jazzcash',merchantId:'synthetic-merchant',encryptedCredentials:'synthetic-encrypted-replacement'});
+ assert.notEqual(nextVersion,firstVersion);
+ assert.equal(await revisions.saveIfCurrent(evidence),false);
+ assert.equal((await revisions.status('jazzcash')).state,'pending_verification');
+ assert.equal((await revisions.status('easypaisa')).credentialVersion,otherVersion);
+ assert.ok(!JSON.stringify(await revisions.status('jazzcash')).includes('synthetic-encrypted'));
+ await sql`UPDATE public.clinic_gateway_preview_revisions SET disabled=true WHERE provider='jazzcash'`;
+ assert.equal(await revisions.saveIfCurrent({...evidence,credentialVersion:nextVersion}),false);
  const {handle}=await import('../src/lib/clinic-api.mjs');
  const origin='http://localhost:3000';
  const call=async(method,data)=>handle(new Request(origin+'/api/clinic/reviews',{method,headers:{origin,'content-type':'application/json'},...(data?{body:JSON.stringify(data)}:{})}),'reviews');

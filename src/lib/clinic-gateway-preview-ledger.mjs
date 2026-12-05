@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 // Preview-only ledger. Only invoke settlement from a trusted, independently verified
 // provider adapter. Never expose these operations to arbitrary HTTP request bodies.
 import {newGatewayOrder,matchGatewayEvidence} from './clinic-gateway-order.mjs';
@@ -21,6 +22,26 @@ export function previewGatewayLedger(sql){
     await tx`UPDATE public.clinic_gateway_preview_orders SET state='paid',paid_at=${new Date(match.paidAt)},transaction_fingerprint=${match.transactionFingerprint} WHERE order_id=${orderId} AND state='pending'`;
     return {status:'paid',appointmentId:match.appointmentId};
    })}catch(e){if(e?.code==='23505')return {status:'duplicate'};throw e}
+  }
+ };
+}
+
+ // Synthetic preview only. 'active' is a rehearsal status, never live readiness.
+export function previewGatewayRevisions(sql){
+ return {
+  async replace({provider,merchantId,encryptedCredentials}){
+   const revision=randomUUID();
+   await sql`INSERT INTO public.clinic_gateway_preview_revisions(provider,merchant_id,credential_version,encrypted_credentials) VALUES (${provider},${merchantId},${revision},${encryptedCredentials}) ON CONFLICT(provider) DO UPDATE SET merchant_id=EXCLUDED.merchant_id,credential_version=EXCLUDED.credential_version,encrypted_credentials=EXCLUDED.encrypted_credentials,state='pending_verification',updated_at=now()`;
+   return revision;
+  },
+  async status(provider){
+   const [r]=await sql`SELECT provider,merchant_id AS "merchantId",credential_version AS "credentialVersion",disabled,state FROM public.clinic_gateway_preview_revisions WHERE provider=${provider}`;
+   return r??null;
+  },
+  async saveIfCurrent({provider,merchantId,credentialVersion,state}){
+   if(!['active','pending_verification','verification_failed'].includes(state))return false;
+   const rows=await sql`UPDATE public.clinic_gateway_preview_revisions SET state=${state},updated_at=now() WHERE provider=${provider} AND merchant_id=${merchantId} AND credential_version=${credentialVersion} AND NOT disabled RETURNING provider`;
+   return rows.length===1;
   }
  };
 }
