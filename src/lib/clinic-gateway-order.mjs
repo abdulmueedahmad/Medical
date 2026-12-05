@@ -16,3 +16,18 @@ export function matchGatewayEvidence(order,evidence){
 }
 // Persist and consume the fingerprint in the same database transaction as any future
 // appointment payment update. This module does not authorize or change live payments.
+
+// Readiness policy only: verification evidence must come from a trusted, server-side
+// merchant verification adapter and be persisted against the exact credential revision.
+// Never pass client-submitted verification flags to this function.
+// Each provider is evaluated separately; neither booking nor staff access depends on it.
+export function gatewayActivationState(config,evidence,adapterReady=false){
+ if(!config||!providers.has(config.provider)||!identifier(config.merchantId)||!identifier(config.credentialVersion))return 'unconfigured';
+ if(config.disabled===true)return 'disabled';
+ if(config.environment!=='live')return 'sandbox_only';
+ if(adapterReady!==true)return 'integration_unavailable';
+ if(!evidence||evidence.environment!=='live'||evidence.provider!==config.provider||evidence.merchantId!==config.merchantId||evidence.credentialVersion!==config.credentialVersion)return 'pending_verification';
+ if(evidence.status==='revoked'||evidence.status==='invalid_credentials')return 'verification_failed';
+ if(evidence.status!=='verified'||evidence.onlinePaymentsAllowed!==true)return 'pending_verification';
+ return 'active';
+}
