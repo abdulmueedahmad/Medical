@@ -39,6 +39,30 @@ try{
   assert.equal(unpaid.state,'pending');
  }
 
+
+ // Atomic appointment settlement and durable notification queue (synthetic only).
+ const atomic=await ledger.create({appointmentId:'atomic-booking',provider:'jazzcash',merchantId:'synthetic-merchant',credentialVersion:'v1',now:1000});
+ const proof={provider:'jazzcash',merchantId:atomic.merchantId,orderId:atomic.orderId,appointmentId:atomic.appointmentId,amountMinor:200000,currency:'PKR',finalState:'paid',providerTransactionId:'atomic-txn',paidAt:2000};
+ const booking={id:atomic.appointmentId,queueNumber:987,status:'pending',paymentStatus:'awaiting_gateway',paymentMethod:'jazzcash',gatewayOrderId:atomic.orderId,paymentAmount:2000};
+ assert.equal((await ledger.consume(atomic.orderId,proof,{settleAppointment:true})).status,'rejected');
+ await sql`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('appointments',${booking.id},${sql.json(booking)})`;
+ assert.equal((await ledger.consume(atomic.orderId,{...proof,amountMinor:1},{settleAppointment:true})).status,'rejected');
+ assert.equal((await ledger.consume(atomic.orderId,proof,{settleAppointment:true})).status,'paid');
+ assert.equal((await ledger.consume(atomic.orderId,proof,{settleAppointment:true})).status,'already_paid');
+ const [paidBooking]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${booking.id}`;
+ assert.equal(paidBooking.doc.paymentStatus,'verified');
+ assert.equal(paidBooking.doc.status,'pending');
+ const notices=await sql`SELECT doc FROM public.clinic_items WHERE kind='payment_notification' AND doc->>'orderId'=${atomic.orderId} ORDER BY doc->>'role'`;
+ assert.deepEqual(notices.map(r=>r.doc.role),['admin','doctor']);
+ assert.ok(notices.every(r=>r.doc.state==='pending'&&!('patientId' in r.doc)));
+ const replay=await ledger.create({appointmentId:'atomic-booking-two',provider:'jazzcash',merchantId:'synthetic-merchant',credentialVersion:'v1',now:1000});
+ const second={...booking,id:replay.appointmentId,gatewayOrderId:replay.orderId,queueNumber:988};
+ await sql`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('appointments',${second.id},${sql.json(second)})`;
+ assert.equal((await ledger.consume(replay.orderId,{...proof,orderId:replay.orderId,appointmentId:replay.appointmentId},{settleAppointment:true})).status,'duplicate');
+ const [unpaidReplay]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${second.id}`;
+ assert.equal(unpaidReplay.doc.paymentStatus,'awaiting_gateway');
+ const [replayNotices]=await sql`SELECT count(*)::int AS count FROM public.clinic_items WHERE kind='payment_notification' AND doc->>'orderId'=${replay.orderId}`;
+ assert.equal(replayNotices.count,0);
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
  provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,

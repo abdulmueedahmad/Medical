@@ -9,7 +9,7 @@ export function previewGatewayLedger(sql){
    await sql`INSERT INTO public.clinic_gateway_preview_orders(order_id,appointment_id,provider,merchant_id,credential_version,amount_minor,currency,created_at,state) VALUES (${o.orderId},${o.appointmentId},${o.provider},${o.merchantId},${o.credentialVersion},${o.amountMinor},${o.currency},${new Date(o.createdAt)},'pending')`;
    return o;
   },
-  async consume(orderId,evidence){
+  async consume(orderId,evidence,{settleAppointment=false}={}){
    if(typeof orderId!=='string'||!/^[0-9a-f-]{36}$/i.test(orderId))return {status:'rejected'};
    try{return await sql.begin(async tx=>{
     const [r]=await tx`SELECT * FROM public.clinic_gateway_preview_orders WHERE order_id=${orderId} FOR UPDATE`;
@@ -19,6 +19,22 @@ export function previewGatewayLedger(sql){
     if(!match)return {status:'rejected'};
     if(r.state==='paid')return {status:r.transaction_fingerprint===match.transactionFingerprint?'already_paid':'rejected'};
     if(r.state!=='pending')return {status:'rejected'};
+    // Only trusted server code may request settlement of a preview appointment.
+    // The legacy sandbox ledger-only flow remains unchanged.
+    if(settleAppointment){
+     const [appointment]=await tx`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${r.appointment_id} FOR UPDATE`;
+     const d=appointment?.doc;
+     if(!d||d.status!=='pending'||d.paymentStatus!=='awaiting_gateway'||d.paymentMethod!==r.provider||d.gatewayOrderId!==orderId||d.paymentAmount!==r.amount_minor/100)return {status:'rejected'};
+     const paidAt=new Date(match.paidAt).toISOString();
+     const changes={paymentStatus:'verified',paymentVerifiedAt:paidAt,updatedAt:new Date().toISOString(),gatewayTransactionFingerprint:match.transactionFingerprint};
+     await tx`UPDATE public.clinic_items SET doc=doc || ${tx.json(changes)} WHERE kind='appointments' AND id=${r.appointment_id}`;
+     for(const role of ['doctor','admin']){
+      const notificationId='gateway-paid:'+orderId+':'+role;
+      const notification={id:notificationId,role,event:'payment_verified',queueNumber:d.queueNumber,orderId,state:'pending',createdAt:new Date().toISOString()};
+      await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('payment_notification',${notificationId},${tx.json(notification)})`;
+     }
+    }
+
     await tx`UPDATE public.clinic_gateway_preview_orders SET state='paid',paid_at=${new Date(match.paidAt)},transaction_fingerprint=${match.transactionFingerprint} WHERE order_id=${orderId} AND state='pending'`;
     return {status:'paid',appointmentId:match.appointmentId};
    })}catch(e){if(e?.code==='23505')return {status:'duplicate'};throw e}
