@@ -156,6 +156,42 @@ try{
  assert.deepEqual(await verifyStoredLiveGateway('easypaisa',liveStore,{env:liveEnv,expectedRevision:epSnapshot.credentialVersion}),{state:'configuration_changed'});
 
 
+
+ // Production ledger rehearsal in disposable CI only: no network or real credentials.
+ const {liveGatewayLedger}=await import('../src/lib/clinic-gateway-live-ledger.mjs');
+ const liveLedger=liveGatewayLedger(sql);
+ const active=await liveStore.replace(liveConfig,liveEnv);
+ assert.deepEqual(await verifyStoredLiveGateway('jazzcash',liveStore,{env:liveEnv,adapters:{jazzcash:syntheticVerifier}}),{state:'active'});
+ const createBooking=async id=>{
+  const v={id,queueNumber:1200,status:'pending',paymentStatus:'awaiting_gateway',paymentMethod:'jazzcash',paymentAmount:2000};
+  await sql`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('appointments',${id},${sql.json(v)})`;
+  return v;
+ };
+ const b1=await createBooking('live-synthetic-booking-one');
+ assert.equal((await liveLedger.reserve({appointmentId:b1.id,provider:'jazzcash',credentialVersion:liveFirst.credentialVersion})).status,'gateway_unavailable');
+ const reserved=await liveLedger.reserve({appointmentId:b1.id,provider:'jazzcash',credentialVersion:active.credentialVersion});
+ assert.equal(reserved.status,'reserved');
+ const o=reserved.order;
+ assert.equal((await liveLedger.reserve({appointmentId:b1.id,provider:'jazzcash',credentialVersion:active.credentialVersion})).orderId,o.orderId);
+ const proofFor=(order,txn)=>({provider:order.provider,merchantId:order.merchantId,credentialVersion:order.credentialVersion,orderId:order.orderId,appointmentId:order.appointmentId,amountMinor:200000,currency:'PKR',finalState:'paid',providerTransactionId:txn,paidAt:order.createdAt+1});
+ assert.equal((await liveLedger.settle(o.orderId,{...proofFor(o,'LIVE-TEST-TXN'),amountMinor:1})).status,'rejected');
+ const b2=await createBooking('live-synthetic-booking-two');
+ const o2=(await liveLedger.reserve({appointmentId:b2.id,provider:'jazzcash',credentialVersion:active.credentialVersion})).order;
+ await liveStore.replace({...liveConfig,secret:'new-synthetic-secret'},liveEnv);
+ assert.equal((await liveLedger.settle(o.orderId,proofFor(o,'LIVE-TEST-TXN'))).status,'paid');
+ assert.equal((await liveLedger.settle(o.orderId,proofFor(o,'LIVE-TEST-TXN'))).status,'already_paid');
+ assert.equal((await liveLedger.settle(o2.orderId,proofFor(o2,'LIVE-TEST-TXN'))).status,'duplicate');
+ const [livePaid]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${b1.id}`;
+ assert.equal(livePaid.doc.paymentStatus,'verified');
+ assert.equal(livePaid.doc.status,'pending');
+ const liveNotices=await sql`SELECT doc FROM public.clinic_items WHERE kind='payment_notification' AND doc->>'orderId'=${o.orderId} ORDER BY doc->>'role'`;
+ assert.deepEqual(liveNotices.map(x=>x.doc.role),['admin','doctor']);
+ await sql`UPDATE public.clinic_items SET doc=doc || ${sql.json({status:'cancelled'})} WHERE kind='appointments' AND id=${b2.id}`;
+ assert.deepEqual(await liveLedger.settle(o2.orderId,proofFor(o2,'LATE-TEST-TXN')),{status:'paid',requiresReview:true,appointmentId:b2.id});
+ const [late]=await sql`SELECT doc FROM public.clinic_items WHERE kind='appointments' AND id=${b2.id}`;
+ assert.equal(late.doc.status,'cancelled');
+ assert.equal(late.doc.paymentStatus,'awaiting_gateway');
+
  // Preview-only credential rotation and stale verification rejection, with synthetic data.
  await sql`CREATE TABLE public.clinic_gateway_preview_revisions (
  provider text PRIMARY KEY, merchant_id text NOT NULL, credential_version uuid NOT NULL,
