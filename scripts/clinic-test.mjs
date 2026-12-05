@@ -38,11 +38,14 @@ await t.test('offline APIs deny anonymous and admin access and fail closed when 
  }
 });
 await t.test('payment gateway management rejects anonymous and admin access on the server',async()=>{
- for(const [action,method] of [['gateway-live-config','GET'],['gateway-live-config','POST'],['gateway-preview-config','GET'],['gateway-preview-config','POST'],['gateway-jazzcash-sandbox-checkout','POST'],['gateway-jazzcash-sandbox-inquiry','POST'],['gateway-sandbox-test','POST'],['payment-verify','POST']]){
+ for(const [action,method] of [['gateway-setup-status','GET'],['gateway-live-config','GET'],['gateway-live-config','POST'],['gateway-preview-config','GET'],['gateway-preview-config','POST'],['gateway-jazzcash-sandbox-checkout','POST'],['gateway-jazzcash-sandbox-inquiry','POST'],['gateway-sandbox-test','POST'],['payment-verify','POST']]){
   const data=method==='POST'?{provider:'jazzcash',action:'save',role:'doctor'}:undefined;
   assert.equal((await req(action,method,data)).status,401);
   assert.equal((await req(action,method,data,admin)).status,403);
  }
+ const gatewayStatus=await req('gateway-setup-status','GET',undefined,doctor);
+ assert.equal(gatewayStatus.status,200);
+ assert.deepEqual(gatewayStatus.data,{environment:'local',sandboxAvailable:false,liveSetupAvailable:false,verificationSupported:{jazzcash:false,easypaisa:false}});
  assert.equal((await req('gateway-live-config','GET',undefined,doctor)).status,200);
  assert.equal((await req('gateway-live-config','POST',{action:'save',provider:'jazzcash'},doctor)).status,503);
 });

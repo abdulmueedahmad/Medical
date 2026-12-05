@@ -54,3 +54,6 @@ The initial live setup is restricted to JazzCash; Easypaisa live save/verificati
 
 ## Updated scope: both providers after deployment
 The doctor may enter or rotate provider-issued credentials for either JazzCash or Easypaisa once live setup has been authorized. Both are independently fail-closed until their real production verification and checkout adapters are implemented and validated. Routine credential onboarding must not require redeployment after those adapters are installed. This change restores both credential options; it does not implement missing provider adapters or activate live checkout.
+
+## Partial integration dashboard release safety
+The doctor-only setup-status endpoint distinguishes the local, preview, and production environments. Sandbox forms are shown only on preview with available sandbox storage; live credentials are shown only when production setup is explicitly enabled. The dashboard discloses actual adapter availability rather than claiming that saving keys activates payments. Existing manual transfers are doctor-verified. This is the available partial integration, not a production-ready automatic payment checkout.

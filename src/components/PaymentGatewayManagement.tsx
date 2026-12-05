@@ -61,13 +61,26 @@ function LiveMerchantSetup(){
  </form>;
 }
 export default function PaymentGatewayManagement(){
+ const [capabilities,setCapabilities]=useState<{environment:string;sandboxAvailable:boolean;liveSetupAvailable:boolean;verificationSupported:{jazzcash:boolean;easypaisa:boolean}}|null>(null);
+ const [statusError,setStatusError]=useState(false);
+ useEffect(()=>{
+  let cancelled=false;
+  fetch('/api/clinic/gateway-setup-status',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Unavailable');const data=await r.json();if(!cancelled)setCapabilities(data)}).catch(()=>{if(!cancelled)setStatusError(true)});
+  return ()=>{cancelled=true};
+ },[]);
  return <section className="bg-white rounded-xl border p-5 space-y-5">
  <div><h2 className="text-2xl font-bold">Payment gateway management</h2><p className="mt-2 text-gray-600">Doctor-only setup. Complete identity and business verification on the provider's official website. No identity documents, wallet PINs or OTPs are collected by the clinic.</p></div>
- <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Automatic online payments: not active. Merchant setup and provider verification are required. Existing manual transfer verification is unchanged. Sandbox credentials cannot activate live payments.</p>
+ <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">Automatic online payments: not active. Merchant setup and provider verification are required. Manual transfer verification is restricted to the doctor. Sandbox credentials cannot activate live payments.</p>
  <div className="grid gap-4 sm:grid-cols-2">{providers.map(p=><article key={p.name} className="border rounded-xl p-4 space-y-3"><h3 className="font-bold text-lg">{p.name}</h3><p className="text-sm text-gray-700">{p.note}</p><a className="inline-block underline text-blue-700 font-semibold" href={p.url} target="_blank" rel="noopener noreferrer">Open official merchant portal</a><p className="text-xs text-gray-600">Approval and rejection status: check provider portal.</p></article>)}</div>
- <LiveMerchantSetup/>
- <WalletSandboxSetup/>
- <JazzCashSandboxCheckout/>
- <JazzCashSandboxInquiry/>
+ {statusError&&<p role="alert" className="text-red-700">Unable to check gateway availability. No credential form is enabled.</p>}
+ {!capabilities&&!statusError&&<p role="status">Checking gateway availability…</p>}
+ {capabilities&&<div className="rounded-lg border p-3 text-sm space-y-1">
+ <p>Environment: {capabilities.environment}</p>
+ <p>JazzCash production verification: {capabilities.verificationSupported.jazzcash?'Adapter configured; account verification required':'Not integrated'}</p>
+ <p>Easypaisa production verification: {capabilities.verificationSupported.easypaisa?'Adapter configured; account verification required':'Not integrated'}</p>
+ {!capabilities.liveSetupAvailable&&<p>Live credential entry is not enabled on this deployment.</p>}
+ </div>}
+ {capabilities?.liveSetupAvailable&&<LiveMerchantSetup/>}
+ {capabilities?.sandboxAvailable&&<><WalletSandboxSetup/><JazzCashSandboxCheckout/><JazzCashSandboxInquiry/></>}
  </section>;
 }

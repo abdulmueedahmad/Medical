@@ -255,6 +255,17 @@ export async function handle(req,action){try{
   return reply({...result,transactionId});
  }
 
+ // Doctor-only dashboard capabilities. Never reports sandbox as live readiness.
+ if(action==='gateway-setup-status'&&method==='GET'){
+  await staff(req,db,['doctor']);
+  const preview=process.env.VERCEL_ENV==='preview';
+  const production=process.env.VERCEL_ENV==='production';
+  return reply({environment:preview?'preview':production?'production':'local',
+   sandboxAvailable:preview&&Boolean(db.gatewayPreviewList&&db.gatewayPreviewLoad),
+   liveSetupAvailable:liveGatewaySetupEnabled()&&Boolean(db.liveGatewayCredentials),
+   verificationSupported:{jazzcash:liveVerificationSupported('jazzcash'),easypaisa:liveVerificationSupported('easypaisa')}
+  });
+ }
  // Doctor-only production credential entry; setup does not confer provider approval.
  if(action==='gateway-live-config'&&['GET','POST'].includes(method)){
   const session=await staff(req,db,['doctor']);
