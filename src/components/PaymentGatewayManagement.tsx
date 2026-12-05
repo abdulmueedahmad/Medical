@@ -30,6 +30,16 @@ function JazzCashSandboxCheckout(){
  <button disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy?'Testing…':'Run sandbox checkout'}</button>{result&&<p role="status" className="text-sm">{result}</p>}
  </form>;
 }
+function JazzCashSandboxInquiry(){
+ const [busy,setBusy]=useState(false),[result,setResult]=useState('');
+ return <form className="border rounded-xl p-4 space-y-3" onSubmit={async e=>{e.preventDefault();if(busy)return;const form=e.currentTarget;const d=new FormData(form);setBusy(true);setResult('');try{const r=await fetch('/api/clinic/gateway-jazzcash-sandbox-inquiry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({transactionId:d.get('transactionId'),password:d.get('password'),confirmSandbox:d.get('confirmSandbox')==='on'})});const v=await r.json();if(!r.ok)throw Error(v.error||'Sandbox inquiry failed');setResult('Sandbox status: '+v.status+' · reference '+v.transactionId+'. Not proof of payment or live activation.')}catch(err){setResult(err instanceof Error?err.message:'Sandbox inquiry unavailable')}finally{form.reset();setBusy(false)}}}>
+ <h3 className="font-bold">JazzCash sandbox status inquiry</h3><p className="text-sm text-gray-600">Check the reference from a clinic sandbox checkout before considering another test. This is read-only and cannot approve any appointment or payment.</p>
+ <label className="block">Sandbox transaction reference<input name="transactionId" required pattern="T[a-f0-9]{18}" maxLength={19} autoComplete="off" className="block border rounded p-2 w-full"/></label>
+ <label className="block">Current doctor password<input name="password" required type="password" autoComplete="current-password" className="block border rounded p-2 w-full"/></label>
+ <label className="flex gap-2"><input type="checkbox" required name="confirmSandbox"/>I confirm this is a sandbox transaction only.</label>
+ <button disabled={busy} className="bg-blue-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy?'Checking…':'Check sandbox transaction'}</button>{result&&<p role="status" className="text-sm">{result}</p>}
+ </form>;
+}
 export default function PaymentGatewayManagement(){
  return <section className="bg-white rounded-xl border p-5 space-y-5">
  <div><h2 className="text-2xl font-bold">Payment gateway management</h2><p className="mt-2 text-gray-600">Doctor-only setup. Complete identity and business verification on the provider's official website. No identity documents, wallet PINs or OTPs are collected by the clinic.</p></div>
@@ -37,5 +47,6 @@ export default function PaymentGatewayManagement(){
  <div className="grid gap-4 sm:grid-cols-2">{providers.map(p=><article key={p.name} className="border rounded-xl p-4 space-y-3"><h3 className="font-bold text-lg">{p.name}</h3><p className="text-sm text-gray-700">{p.note}</p><a className="inline-block underline text-blue-700 font-semibold" href={p.url} target="_blank" rel="noopener noreferrer">Open official merchant portal</a><p className="text-xs text-gray-600">Approval and rejection status: check provider portal.</p></article>)}</div>
  <WalletSandboxSetup/>
  <JazzCashSandboxCheckout/>
+ <JazzCashSandboxInquiry/>
  </section>;
 }
