@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run isolated API and crypto regression tests
-        run: node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs
+        run: node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs scripts/clinic-record-archive-test.mjs
       - name: Verify standalone offline workspace assets
         run: |
           node scripts/build-clinic-offline.mjs
@@ -68,7 +68,7 @@ jobs:
           DATABASE_URL: postgres://postgres:synthetic_ci_only@127.0.0.1:5432/clinic_test
           CLINIC_SYNTHETIC_POSTGRES: '1'
           NODE_EXTRA_CA_CERTS: /tmp/clinic-test.crt
-        run: node --test scripts/clinic-postgres-offline-test.mjs
+        run: node --test scripts/clinic-postgres-offline-test.mjs scripts/clinic-record-archive-test.mjs
       - name: Remove disposable database
         if: always()
         run: docker rm -f clinic-pg || true

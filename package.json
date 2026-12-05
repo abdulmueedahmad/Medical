@@ -12,7 +12,8 @@
     "clinic:backup:postgres": "node scripts/clinic-postgres-backup.mjs",
     "clinic:backup:health": "node scripts/clinic-backup-health.mjs",
     "clinic:bootstrap:production": "node scripts/clinic-production-bootstrap.mjs",
-    "clinic:offline:build": "node scripts/build-clinic-offline.mjs"
+    "clinic:offline:build": "node scripts/build-clinic-offline.mjs",
+    "clinic:archive": "node scripts/clinic-record-archive.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
