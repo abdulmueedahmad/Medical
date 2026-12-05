@@ -43,6 +43,9 @@ export function paymentNotificationOutbox(sql){
 }
 
  // Scheduled reconciliation entrypoint. Off by default; no browser access or patient data.
+/** @param {Request} request
+ * @param {{env?: NodeJS.ProcessEnv, getStore?: () => Promise<any>, makeTransport?: typeof whatsappPaymentTransport}} [options]
+ */
 export async function runPaymentNotificationCron(request,{env=process.env,getStore,makeTransport=whatsappPaymentTransport}={}){
  const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
  const secret=env.CRON_SECRET;
@@ -53,6 +56,7 @@ export async function runPaymentNotificationCron(request,{env=process.env,getSto
  const deliver=makeTransport(env);
  if(typeof deliver!=='function')return response({state:'not_configured'});
  try{
+  if(typeof getStore!=='function')return response({state:'unavailable'},503);
   const db=await getStore();
   if(!db.paymentNotificationOutbox)return response({state:'unavailable'},503);
   const counts={accepted:0,failed:0,unconfirmed:0,claim_lost:0};

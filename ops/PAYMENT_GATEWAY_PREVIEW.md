@@ -30,3 +30,6 @@ The preview settlement can queue one doctor and one admin payment notification a
 
 ## Scheduled notification endpoint
 The server endpoint `/api/cron/payment-notifications` checks a strong CRON_SECRET bearer token, requires production plus explicit CLINIC_PAYMENT_NOTIFICATION_CRON_ENABLED=1, and processes at most four queued messages per invocation. It is not registered as a Vercel cron yet: confirm plan limits and notification cadence, configure secrets and approved WhatsApp templates, and only enable after real payment integration is verified. Production must not receive synthetic preview notification rows. The endpoint is intended as a bounded catch-up mechanism; immediate settlement-triggered dispatch and delivery receipts are separate release gates.
+
+## Easypaisa adapter preparation
+A legacy v4 staging mobile-account purchase and transaction inquiry adapter has been added using archived guide v4.1.2 (sections 4.3–4.4). Only the fixed staging origin is used, no production credentials or real requests are authorized, and mocked responses never mark an appointment paid. The official developer portal was not accessible during review. Confirm the current contract and staging credentials with the provider before enabling any dashboard invocation. Real checkout and activation remain blocked by provider-specific verification.
