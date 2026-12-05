@@ -121,3 +121,5 @@ test('production intake stays closed until all owner-controlled launch gates are
  assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
  assert.equal(await clinicLiveIntakeReady({}, {NODE_ENV:'production'}),false);
 });
+
+test('database storage is admin-only and fails closed for SQLite',async()=>{const a=(await req('login','POST',{role:'admin',password:'admin-test-pass'})).cookie,d=(await req('login','POST',{role:'doctor',password:'doctor-test-pass'})).cookie;assert.equal((await req('database-storage')).status,401);assert.equal((await req('database-storage','GET',undefined,d)).status,403);assert.equal((await req('database-storage','GET',undefined,a)).status,503)});
