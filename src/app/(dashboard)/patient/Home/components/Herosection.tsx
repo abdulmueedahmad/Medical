@@ -18,7 +18,7 @@ const HeroSection = () => {
           {/* Left Content */}
           <div className="flex flex-col justify-center">
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-extrabold text-gray-900 leading-tight mb-6">
-              Ensuring Top Quality ENT Care Services in Multan
+              Dr Sharif Shahid — ENT Clinic in Multan
             </h1>
             <p className="text-lg text-gray-600 mb-8 max-w-md leading-relaxed">
               Our compassionate and professional staff is here to take care of your loved ones
@@ -38,7 +38,7 @@ const HeroSection = () => {
               <div className="relative overflow-hidden rounded-2xl shadow-2xl">
                 <img
                   src={doctorImageUrl}
-                  alt="Professional healthcare doctor"
+                  alt="Dr Sharif Shahid at the ENT clinic in Multan"
                   className="w-full h-auto object-cover object-center"
                 />
                 {/* Subtle overlay for better integration */}

@@ -17,8 +17,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Health at Home - Quality Healthcare Services",
-  description: "Professional healthcare services delivered to your home. Quality medical care, consultation, and emergency services.",
+  metadataBase: new URL('https://www.drsharifentclinic.com'),
+  title: { default: 'Dr Sharif Shahid | ENT Clinic in Multan', template: '%s | Dr Sharif ENT Clinic' },
+  description: 'Information about Dr Sharif Shahid’s ENT clinic in Multan, ear, nose and throat consultations, clinic location and appointment enquiries.',
+  robots: { index: false, follow: false },
+  openGraph: { type: 'website', siteName: 'Dr Sharif ENT Clinic', locale: 'en_PK', images: [{url:'/assets/doctor.jpg',alt:'Dr Sharif ENT Clinic'}] },
+  twitter: {card:'summary_large_image',images:['/assets/doctor.jpg']},
 };
 
 export default function RootLayout({
