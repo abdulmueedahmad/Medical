@@ -10,7 +10,7 @@ const email=v=>{const e=text(v,200);if(e&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const date=(v,required=false)=>{v=text(v,10,required);if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v))fail(400,'Invalid date');return v};
 function key(){const s=process.env.CLINIC_ENCRYPTION_KEY||'';if(!/^[0-9a-f]{64}$/i.test(s))fail(503,'Clinic security configuration missing');return Buffer.from(s,'hex')}
-function seal(obj){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(),iv);const b=Buffer.concat([c.update(JSON.stringify(obj)),c.final()]);return [iv,c.getAuthTag(),b].map(x=>x.toString('base64')).join('.')}
+function seal(obj,secret=key()){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',secret,iv);const b=Buffer.concat([c.update(JSON.stringify(obj)),c.final()]);return [iv,c.getAuthTag(),b].map(x=>x.toString('base64')).join('.')}
 function unseal(s){const [iv,tag,data]=s.split('.').map(x=>Buffer.from(x,'base64'));const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString())}
 function passwordOK(p,encoded){if(typeof p!=='string'||p.length>256||!encoded)return false;const [salt,h]=encoded.split(':');if(!/^[a-f0-9]{32}$/i.test(salt||'')||!/^[a-f0-9]{128}$/i.test(h||''))return false;return timingSafeEqual(scryptSync(p,salt,64),Buffer.from(h,'hex'))}
 
@@ -53,6 +53,10 @@ export async function clinicLiveIntakeReady(db,env=process.env){
  if(!db.staffPassword||!db.staffRecovery)return false;
  for(const role of ['admin','doctor'])if(!await db.staffPassword(role)||!await db.staffRecovery(role))return false;
  return true;
+}
+// Independent review intake: private contact is encrypted and reviews await moderation.
+export function clinicReviewIntakeReady(env=process.env){
+ return env.CLINIC_REVIEW_INTAKE_ENABLED==='1'&&Boolean(env.DATABASE_URL&&env.CLINIC_ORIGIN)&&/^[0-9a-f]{64}$/i.test(env.CLINIC_REVIEW_ENCRYPTION_KEY||'');
 }
 async function sendStaffCode(to,otp,purpose){
  const {default:nodemailer}=await import('nodemailer');
@@ -301,13 +305,13 @@ export async function handle(req,action){try{
  if(action==='history'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const patientId=text(b.patientId,80,true);if(!await db.get('patients',patientId))fail(404,'Patient not found');const visitDate=date(b.visitDate,true);if(visitDate>today())fail(400,'Visit date cannot be in the future');const r={id:id(),patientId,createdAt:now(),details:seal({visitDate,diagnosis:text(b.diagnosis,3000,true),treatment:text(b.treatment,4000),medicines:text(b.medicines,4000),operation:text(b.operation,4000),operationDate:date(b.operationDate),followUp:date(b.followUp),notes:text(b.notes,4000)})};await db.insert('records',r);await audit(db,s.role,'add_history',r.id);return reply({id:r.id},201)}
  if(action==='complete'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.id,80,true);await db.queueTransaction(async tx=>{if(!await tx.update('appointments',a,{status:'completed',activeKey:null,updatedAt:now()},{status:'approved'}))fail(409,'Only approved appointments can be completed')});await audit(db,s.role,'complete_appointment',a);return reply({ok:true})}
  if(action==='reviews'&&method==='GET'){const {items:rows,nextOffset}=await page(db,req,'reviews',{status:'approved'});return reply({reviews:rows.map(publicReview),nextOffset})}
- if(action==='reviews'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online review submission is not open yet. Please contact the clinic.');await rate(db,req,'review',6,900);if(b.consent!==true)fail(400,'Public review consent required');const name=text(b.name,120,true),comment=text(b.comment,2500,true),service=text(b.service,120,true);if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\+?\d[\s().-]*){8,}/i.test(name+' '+comment+' '+service))fail(400,'Please remove private contact or identification details from public review');if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)fail(400,'Choose a rating from 1 to 5');const r={id:id(),name,comment,service,rating:b.rating,status:'approved',createdAt:now(),contact:seal({email:email(b.email),phone:b.phone?phone(b.phone):''})};await db.insert('reviews',r);return reply({review:publicReview(r)},201)}
+ if(action==='reviews'&&method==='POST'){const fullIntake=await clinicLiveIntakeReady(db);if(!fullIntake&&!clinicReviewIntakeReady())fail(503,'Online review submission is not open yet. Please contact the clinic.');await rate(db,req,'review',6,900);if(b.consent!==true)fail(400,'Public review consent required');const name=text(b.name,120,true),comment=text(b.comment,2500,true),service=text(b.service,120,true);if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\+?\d[\s().-]*){8,}/i.test(name+' '+comment+' '+service))fail(400,'Please remove private contact or identification details from public review');if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)fail(400,'Choose a rating from 1 to 5');const r={id:id(),name,comment,service,rating:b.rating,status:fullIntake?'approved':'pending',createdAt:now(),contact:seal({email:email(b.email),phone:b.phone?phone(b.phone):''},fullIntake?key():Buffer.from(process.env.CLINIC_REVIEW_ENCRYPTION_KEY,'hex')),...(!fullIntake?{contactKeyVersion:'review-v1'}:{})};await db.insert('reviews',r);return reply({review:publicReview(r)},201)}
  if(action==='review-moderation'&&method==='GET'){await staff(req,db,['admin','doctor']);const {items:rows,nextOffset}=await page(db,req,'reviews');return reply({reviews:rows.map(r=>({...publicReview(r),moderationReason:r.moderationReason||'',moderatedAt:r.moderatedAt||''})),nextOffset})}
  if(action==='review-moderation'&&method==='POST'){
   const s=await staff(req,db,['admin','doctor']);await rate(db,req,'review-moderation',20,60);
   const rid=text(b.id,80,true),reason=text(b.reason,40,true);
-  if(!['approved','rejected'].includes(b.status)||!['approved','rejected'].includes(b.expectedStatus)||b.status===b.expectedStatus)fail(400,'Invalid review status change');
-  const allowed=b.status==='rejected'?['abusive_language','harassment','spam','privacy_violation']:['moderation_corrected'];
+  if(!['approved','rejected'].includes(b.status)||!['approved','rejected','pending'].includes(b.expectedStatus)||b.status===b.expectedStatus)fail(400,'Invalid review status change');
+  const allowed=b.status==='rejected'?['abusive_language','harassment','spam','privacy_violation']:(b.expectedStatus==='pending'?['moderation_approved']:['moderation_corrected']);
   if(!allowed.includes(reason))fail(400,'Choose a valid moderation reason');
   await db.queueTransaction(async tx=>{
    const r=await tx.get('reviews',rid);if(!r)fail(404,'Review not found');

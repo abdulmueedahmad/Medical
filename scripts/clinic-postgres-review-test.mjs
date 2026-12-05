@@ -26,6 +26,27 @@ try{
  assert.equal(typeof stored.doc.contact,'string');
  assert.ok(!JSON.stringify(stored).includes(synthetic.email));
  assert.ok(!JSON.stringify(stored).includes(synthetic.phone));
+ // Production-like review-only intake must not open appointment or payment services.
+ process.env.NODE_ENV='production';
+ process.env.CLINIC_LIVE_INTAKE_ENABLED='0';
+ process.env.CLINIC_REVIEW_INTAKE_ENABLED='1';
+ process.env.CLINIC_REVIEW_ENCRYPTION_KEY=randomBytes(32).toString('hex');
+ assert.equal((await call('POST',{...synthetic,consent:false})).status,400);
+ const pendingResult=await call('POST',synthetic);assert.equal(pendingResult.status,201);
+ const pending=(await pendingResult.json()).review;assert.equal(pending.status,'pending');
+ const [privateRow]=await sql`SELECT doc FROM public.clinic_items WHERE kind='reviews' AND id=${pending.id}`;
+ assert.equal(privateRow.doc.contactKeyVersion,'review-v1');
+ assert.ok(!JSON.stringify(privateRow).includes(synthetic.email));
+ assert.ok(!JSON.stringify(privateRow).includes(synthetic.phone));
+ assert.ok(!(await (await call('GET')).json()).reviews.some(r=>r.id===pending.id));
+ const payment=await handle(new Request(origin+'/api/clinic/payment-config'),'payment-config');
+ assert.equal((await payment.json()).available,false);
+ const book=await handle(new Request(origin+'/api/clinic/book',{method:'POST',headers:{origin,'content-type':'application/json'},body:'{}'}),'book');assert.equal(book.status,503);
+ delete process.env.CLINIC_REVIEW_ENCRYPTION_KEY;
+ assert.equal((await call('POST',synthetic)).status,503);
+ delete process.env.NODE_ENV;
+ delete process.env.CLINIC_REVIEW_INTAKE_ENABLED;
+ delete process.env.CLINIC_LIVE_INTAKE_ENABLED;
  const child=spawnSync(process.execPath,['--input-type=module','-e',`
  import assert from 'node:assert/strict';
  import {handle} from './src/lib/clinic-api.mjs';
