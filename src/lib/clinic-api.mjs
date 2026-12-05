@@ -47,6 +47,9 @@ export async function clinicLiveIntakeReady(db,env=process.env){
  if(env.VERCEL_ENV!=='production'&&!(env.NODE_ENV==='production'&&!env.VERCEL))return true;
  if(env.CLINIC_LIVE_INTAKE_ENABLED!=='1'||!env.DATABASE_URL||!env.CLINIC_ORIGIN||! /^[0-9a-f]{64}$/i.test(env.CLINIC_ENCRYPTION_KEY||''))return false;
  if(!env.CLINIC_SMTP_HOST||!env.CLINIC_SMTP_USER||!env.CLINIC_SMTP_PASSWORD||!env.CLINIC_EMAIL_FROM||![465,587].includes(Number(env.CLINIC_SMTP_PORT||465)))return false;
+ // Keep intake closed when staff cannot complete the required SMS sign-in.
+ if(!/^\+923\d{9}$/.test(env.CLINIC_ADMIN_LOGIN_PHONE||'')||!/^\+923\d{9}$/.test(env.CLINIC_DOCTOR_LOGIN_PHONE||'')||env.CLINIC_ADMIN_LOGIN_PHONE===env.CLINIC_DOCTOR_LOGIN_PHONE)return false;
+ if(!/^VA[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_SERVICE_SID||'')||!/^SK[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_API_KEY||'')||!String(env.CLINIC_VERIFY_API_SECRET||'').trim())return false;
  if(!db.staffPassword||!db.staffRecovery)return false;
  for(const role of ['admin','doctor'])if(!await db.staffPassword(role)||!await db.staffRecovery(role))return false;
  return true;
