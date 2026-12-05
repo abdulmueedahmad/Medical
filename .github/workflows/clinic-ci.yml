@@ -1,7 +1,7 @@
 name: Clinic regression checks
 on:
   push:
-    branches: [clinic-security-review-preview]
+    branches: [clinic-security-review-preview, clinic-payment-gateway-preview]
   pull_request:
     branches: [clinic-upgrade, main]
 permissions:
@@ -20,6 +20,8 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Isolated SQLite and simulated payment / SMS tests
         run: npm run clinic:test
+      - name: Safepay sandbox adapter tests (mocked provider)
+        run: node --test scripts/clinic-safepay-sandbox-test.mjs
       - name: Verify production compilation
         run: npm run build
 
