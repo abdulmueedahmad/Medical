@@ -51,3 +51,6 @@ Both staff roles have a read-only in-app notification feed restricted to the cur
 
 ## Release scope: JazzCash first
 The initial live setup is restricted to JazzCash; Easypaisa live save/verification is rejected by the server and disabled in the form. Existing manual payment functionality is not removed. Easypaisa can be revisited after its current provider contract is available. JazzCash still needs approved production endpoints and final status/capability verification semantics before real checkout is released. Public sandbox documentation does not authorize live processing.
+
+## Updated scope: both providers after deployment
+The doctor may enter or rotate provider-issued credentials for either JazzCash or Easypaisa once live setup has been authorized. Both are independently fail-closed until their real production verification and checkout adapters are implemented and validated. Routine credential onboarding must not require redeployment after those adapters are installed. This change restores both credential options; it does not implement missing provider adapters or activate live checkout.
