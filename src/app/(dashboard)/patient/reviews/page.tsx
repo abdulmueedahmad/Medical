@@ -1,5 +1,6 @@
 "use client";
 
+import GoogleReviews from './components/GoogleReviews';
 import ReviewForm from './components/ReviewForm';
 import ReviewsDisplay from './components/ReviewsDisplay';
 import ReviewsHero from './components/ReviewsHero';
@@ -14,6 +15,7 @@ const ReviewsPage = () => {
         
         {/* Reviews Display */}
         <ReviewsDisplay />
+        <GoogleReviews />
         
         {/* Review Submission Form */}
         <ReviewForm />
