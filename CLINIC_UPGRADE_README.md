@@ -83,3 +83,6 @@ After verified live activation, revoke ChatGPT's account connections separately 
 
 ### Database management
 Admin-only measured PostgreSQL storage and aggregate counts. Configure CLINIC_DATABASE_CAPACITY_BYTES to the verified provider quota to display 80/90/95% warnings. Database size can differ from provider metering. No clinical content, scheduled notifications or automatic deletion. Preserve five years or longer where applicable; encrypted independent backups and verified restore are prerequisites for archival removal.
+
+### Review moderation
+Admin and doctor can both remove abusive language, harassment, spam or privacy violations from the public website. Removal is a reversible status change rather than permanent deletion. A reason is required, stale state is rejected, and the role, reason and target are recorded in the same transaction. Both roles can restore a wrongly removed review. Review contact information remains private. Legitimate negative reviews must not be removed for their rating or criticism.

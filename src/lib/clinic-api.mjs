@@ -264,8 +264,21 @@ export async function handle(req,action){try{
  if(action==='complete'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.id,80,true);await db.queueTransaction(async tx=>{if(!await tx.update('appointments',a,{status:'completed',activeKey:null,updatedAt:now()},{status:'approved'}))fail(409,'Only approved appointments can be completed')});await audit(db,s.role,'complete_appointment',a);return reply({ok:true})}
  if(action==='reviews'&&method==='GET'){const {items:rows,nextOffset}=await page(db,req,'reviews',{status:'approved'});return reply({reviews:rows.map(publicReview),nextOffset})}
  if(action==='reviews'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online review submission is not open yet. Please contact the clinic.');await rate(db,req,'review',6,900);if(b.consent!==true)fail(400,'Public review consent required');const name=text(b.name,120,true),comment=text(b.comment,2500,true),service=text(b.service,120,true);if(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|(?:\+?\d[\s().-]*){8,}/i.test(name+' '+comment+' '+service))fail(400,'Please remove private contact or identification details from public review');if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)fail(400,'Choose a rating from 1 to 5');const r={id:id(),name,comment,service,rating:b.rating,status:'approved',createdAt:now(),contact:seal({email:email(b.email),phone:b.phone?phone(b.phone):''})};await db.insert('reviews',r);return reply({review:publicReview(r)},201)}
- if(action==='review-moderation'&&method==='GET'){await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'reviews');return reply({reviews:rows.map(publicReview),nextOffset})}
- if(action==='review-moderation'&&method==='POST'){const s=await staff(req,db,['doctor']);const rid=text(b.id,80,true);if(!['approved','rejected'].includes(b.status))fail(400,'Invalid status');if(!await db.update('reviews',rid,{status:b.status}))fail(404,'Review not found');await audit(db,s.role,'review_'+b.status,rid);return reply({ok:true})}
+ if(action==='review-moderation'&&method==='GET'){await staff(req,db,['admin','doctor']);const {items:rows,nextOffset}=await page(db,req,'reviews');return reply({reviews:rows.map(r=>({...publicReview(r),moderationReason:r.moderationReason||'',moderatedAt:r.moderatedAt||''})),nextOffset})}
+ if(action==='review-moderation'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']);await rate(db,req,'review-moderation',20,60);
+  const rid=text(b.id,80,true),reason=text(b.reason,40,true);
+  if(!['approved','rejected'].includes(b.status)||!['approved','rejected'].includes(b.expectedStatus)||b.status===b.expectedStatus)fail(400,'Invalid review status change');
+  const allowed=b.status==='rejected'?['abusive_language','harassment','spam','privacy_violation']:['moderation_corrected'];
+  if(!allowed.includes(reason))fail(400,'Choose a valid moderation reason');
+  await db.queueTransaction(async tx=>{
+   const r=await tx.get('reviews',rid);if(!r)fail(404,'Review not found');
+   if(r.status!==b.expectedStatus)fail(409,'Review changed. Refresh and try again.');
+   if(!await tx.update('reviews',rid,{status:b.status,moderationReason:reason,moderatedAt:now(),moderatedBy:s.role},{status:b.expectedStatus}))fail(409,'Review changed. Refresh and try again.');
+   await audit(tx,s.role,'review_'+b.status+'_'+reason,rid);
+  });
+  return reply({ok:true})
+ }
  if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerChat(text(b.message,1000,true),b.consent===true))}
  fail(404,'Unknown endpoint');
  }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status);console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}
