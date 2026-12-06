@@ -4,6 +4,7 @@ import "./globals.css";
 import Header from "@/components/shared/header";
 import Footer from "@/components/shared/footer";
 import ClinicChat from "@/components/ClinicChat";
+import ClinicInstall from "@/components/ClinicInstall";
 import Script from "next/script";
 
 const geistSans = Geist({
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   title: { default: 'Dr Sharif Shahid | ENT Clinic in Multan', template: '%s | Dr Sharif ENT Clinic' },
   description: 'Information about Dr Sharif Shahid’s ENT clinic in Multan, ear, nose and throat consultations, clinic location and appointment enquiries.',
   robots: { index: false, follow: false },
-  icons: {icon:[{url:'/clinic-brand-icon-192.png',sizes:'192x192',type:'image/png'},{url:'/clinic-brand-icon-512.png',sizes:'512x512',type:'image/png'}],apple:[{url:'/clinic-brand-icon-180.png',sizes:'180x180',type:'image/png'}]},
+  icons: {icon:[{url:'/clinic-brand-icon-v2-192.png',sizes:'192x192',type:'image/png'},{url:'/clinic-brand-icon-v2-512.png',sizes:'512x512',type:'image/png'}],apple:[{url:'/clinic-brand-icon-v2-180.png',sizes:'180x180',type:'image/png'}]},
   openGraph: { type: 'website', siteName: 'Dr Sharif ENT Clinic', locale: 'en_PK', images: [{url:'/assets/doctor.jpg',alt:'Dr Sharif ENT Clinic'}] },
   twitter: {card:'summary_large_image',images:['/assets/doctor.jpg']},
 };
@@ -38,6 +39,7 @@ export default function RootLayout({
       >
         {/* Third-party analytics disabled on the clinic site until a privacy-reviewed consent mechanism exists. */}
         <Header />
+        <ClinicInstall />
         <main className="min-h-screen">
           {children}
         </main>

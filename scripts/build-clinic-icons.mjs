@@ -18,6 +18,7 @@ for(const [size,maskable] of [[180,false],[192,false],[512,false],[512,true]]){
  const info=await sharp(buffer).metadata();
  if(info.width!==size||info.height!==size||info.format!=='png')throw Error('Invalid clinic icon');
  await writeFile(new URL(name,dir),buffer);
+ await writeFile(new URL(name.replace('clinic-brand-icon-','clinic-brand-icon-v2-'),dir),buffer);
 }
 // Standard ICO container with a 48x48 PNG, for legacy favicon requests.
 const png=await make(48);
