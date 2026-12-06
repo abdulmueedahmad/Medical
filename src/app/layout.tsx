@@ -37,6 +37,7 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
+        <Script id="clinic-install-capture" strategy="beforeInteractive">{`window.addEventListener('beforeinstallprompt',function(e){if(typeof e.prompt==='function'){e.preventDefault();window.__clinicInstallEvent=e;}});window.addEventListener('appinstalled',function(){window.__clinicInstallEvent=null;});`}</Script>
         {/* Third-party analytics disabled on the clinic site until a privacy-reviewed consent mechanism exists. */}
         <Header />
         <ClinicInstall />

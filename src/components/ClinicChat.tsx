@@ -6,7 +6,7 @@ import {publicClinicQuestion} from '@/lib/clinic-chat-public.mjs';
 export default function ClinicChat(){const path=usePathname();const [open,setOpen]=useState(false),[input,setInput]=useState(''),[busy,setBusy]=useState(false),[useAI,setUseAI]=useState(false),[messages,setMessages]=useState<{who:string;message:string}[]>([{who:'Assistant',message:'Hello! Ask about the clinic, appointments or general ENT information.'}]);
 const log=useRef<HTMLDivElement>(null);
 useEffect(()=>{if(open&&log.current)log.current.scrollTop=log.current.scrollHeight},[messages,open]);
-if(/^\/(staff|admin|doctor)(\/|$)/.test(path))return null;
+if(/^\/(staff|admin|doctor|install)(\/|$)/.test(path))return null;
 async function send(e:React.FormEvent){e.preventDefault();const q=input.trim();if(!q||busy)return;setInput('');setBusy(true);setMessages(m=>[...m.slice(-38),{who:'You',message:q}]);try{
  let d=answerChat(q);
  const publicQuestion=publicClinicQuestion(q);
