@@ -48,3 +48,7 @@ next-env.d.ts
 .env.*.local
 
 /backups/
+
+# Generated public icons from the official clinic logo
+/public/clinic-brand-icon-*.png
+/public/favicon.ico

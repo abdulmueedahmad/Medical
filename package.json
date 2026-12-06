@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "node scripts/build-clinic-offline.mjs && next build --webpack",
+    "dev": "node scripts/build-clinic-icons.mjs && next dev --turbopack",
+    "build": "node scripts/build-clinic-icons.mjs && node scripts/build-clinic-offline.mjs && next build --webpack",
     "start": "next start",
     "clinic:setup": "node scripts/clinic-setup.mjs",
     "clinic:test": "node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs",
