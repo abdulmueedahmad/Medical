@@ -20,6 +20,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   const [available, setAvailable] = useState<string[]>([]);
   const [paymentLoading,setPaymentLoading] = useState(true);
   const [service, setService] = useState('Clinic appointment');
+  const [surgeryId, setSurgeryId] = useState('');
   const [payment, setPayment] = useState<{id:string;token:string;method:'jazzcash'|'easypaisa';accountName:string;accountNumber:string;amount:number;test:boolean}|null>(null);
   const [reference,setReference] = useState('');
   const [paymentSubmitted,setPaymentSubmitted] = useState(false);
@@ -28,7 +29,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   useEffect(()=>{if(booking){document.getElementById('appointment-result')?.scrollIntoView({block:'start'});document.getElementById('appointment-result')?.focus({preventScroll:true});}},[booking,paymentSubmitted]);
   useEffect(()=>{
     let active=true;
-    setService(paymentOnly?'Clinic appointment':new URLSearchParams(window.location.search).get('service') || 'Clinic appointment');
+    const query=new URLSearchParams(window.location.search);setService(paymentOnly?'Clinic appointment':query.get('service') || 'Clinic appointment');setSurgeryId(paymentOnly?'':query.get('surgery')||'');
     fetch('/api/clinic/payment-config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
       if(active)setAvailable(Array.isArray(d?.methods)?d.methods.filter((m:unknown)=>m==='jazzcash'||m==='easypaisa'):[]);
     }).catch(()=>{}).finally(()=>{if(active)setPaymentLoading(false)});
@@ -76,9 +77,9 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
     if(!consent){setConsentError(true);const box=document.getElementById('appointment-consent');box?.scrollIntoView({block:'center',behavior:'instant'});box?.focus({preventScroll:true});return;}
     setConsentError(false);setBusy(true); setNotice(''); setWa('');
     try {
-      const service = paymentOnly?'Clinic appointment':new URLSearchParams(window.location.search).get('service') || 'Clinic appointment';
+      const query=new URLSearchParams(window.location.search);const service=paymentOnly?'Clinic appointment':query.get('service')||'Clinic appointment';const surgeryId=paymentOnly?'':query.get('surgery')||'';
       if(paymentOnly&&(!online||!available.includes(online)||formData.urgency!=='routine'))throw Error('Select an available online payment method for a routine checkup.');
-      const response = await fetch('/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent,...(online&&formData.urgency==='routine'&&service.toLowerCase()==='clinic appointment'?{paymentMethod:online}:{})})});
+      const response = await fetch('/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent,...(surgeryId?{surgeryId}:{}),...(online&&!surgeryId&&formData.urgency==='routine'&&service.toLowerCase()==='clinic appointment'?{paymentMethod:online}:{})})});
       const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
       setBooking({id:data.id,queueNumber:data.queueNumber});
       if(data.payment){setPayment({id:data.id,...data.payment});setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Complete the payment steps below. Your appointment is not yet confirmed.');}
@@ -102,13 +103,14 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
       <div className="max-w-4xl mx-auto px-6">
         <div className="text-center mb-12">
           <h2 className="text-4xl font-bold text-gray-900 mb-4">
-            {paymentOnly?'Book and Pay Online':'Book Your Appointment'}
+            {paymentOnly?'Book and Pay Online':surgeryId?'Book Surgical Consultation':'Book Your Appointment'}
           </h2>
           <p className="text-xl text-gray-600">
             {paymentOnly?'Routine in-person ENT checkup · PKR 2,000':'Fill in your details to schedule your healthcare appointment'}
           </p>
         </div>
 
+        {!booking&&surgeryId&&<div className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950"><p className="font-semibold">Selected procedure: {service}</p><p className="mt-1 text-sm">This request is for a surgical consultation. The doctor will confirm suitability, price and the operation date.</p></div>}
         {!booking&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
           <div className="mb-8">
