@@ -68,7 +68,17 @@ async function connectPostgres(){
  root.gatewayPreviewList=async()=>sql`SELECT provider,updated_at AS "updatedAt" FROM public.clinic_gateway_preview_config ORDER BY provider`;
  root.gatewayPreviewSave=async(provider,encrypted)=>{await sql`INSERT INTO public.clinic_gateway_preview_config(provider,encrypted_credentials) VALUES (${provider},${encrypted}) ON CONFLICT(provider) DO UPDATE SET encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=now()`};
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
- root.createStaffPassword=async(role,passwordHash)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
+ root.createStaffPassword=async(role,passwordHash,contactEncrypted=null)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted) VALUES (${role},${passwordHash},${contactEncrypted}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
+ root.resetStaffPasswordByPhone=async(role,expectedHash,passwordHash)=>sql.begin(async tx=>{
+  const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND password_hash=${expectedHash} RETURNING role`;
+  if(!changed.length)return false;
+  await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
+  if(role==='doctor'){
+   const [registry]=await tx`SELECT to_regclass('public.clinic_offline_devices') AS name`;
+   if(registry?.name)await tx`UPDATE public.clinic_offline_devices SET revoked_at=now() WHERE role='doctor' AND revoked_at IS NULL`;
+  }
+  return true;
+ });
  root.staffRecovery=async role=>{const [r]=await sql`SELECT recovery_email_encrypted,recovery_verified_at FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.recovery_verified_at?r.recovery_email_encrypted:null};
  root.issueStaffChallenge=async({role,purpose,challengeId,emailEncrypted,otpHash})=>{
  const rows=await sql`INSERT INTO public.clinic_staff_challenges(role,purpose,challenge_id,email_encrypted,otp_hash,expires_at) VALUES (${role},${purpose},${challengeId},${emailEncrypted},${otpHash},now()+interval '10 minutes') ON CONFLICT(role,purpose) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,email_encrypted=EXCLUDED.email_encrypted,otp_hash=EXCLUDED.otp_hash,issued_at=now(),expires_at=EXCLUDED.expires_at,attempts=0,consumed=false WHERE clinic_staff_challenges.issued_at<=now()-interval '60 seconds' RETURNING challenge_id`;return rows.length===1};
