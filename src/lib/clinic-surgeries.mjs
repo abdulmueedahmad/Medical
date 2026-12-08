@@ -64,5 +64,5 @@ export const surgeries = Object.freeze([
     "minPrice": 50000,
     "maxPrice": 100000
   }
-].map(Object.freeze));
+].map(surgery => Object.freeze(surgery)));
 export function findSurgery(value){return typeof value==='string'?surgeries.find(s=>s.id===value||s.name.toLowerCase()===value.trim().toLowerCase()):undefined}
