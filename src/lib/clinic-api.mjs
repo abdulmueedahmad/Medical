@@ -3,7 +3,7 @@ import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gatewa
 import {liveGatewaySetupEnabled} from './clinic-gateway-live-credentials.mjs';
 import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
-import {createHash,createHmac,randomInt,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,createHmac,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
 import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
@@ -45,32 +45,36 @@ async function verifySms(to,code){
  if(!response.ok)fail(503,'SMS verification unavailable');
  return result.to===to&&result.service_sid===service&&result.status===(checking?'approved':'pending');
 }
-function staffOtpHash(role,purpose,challengeId,otp){return createHmac('sha256',key()).update(JSON.stringify(['staff-otp',role,purpose,challengeId,otp])).digest('hex')}
-function mailConfigured(){return Boolean(process.env.CLINIC_SMTP_HOST&&process.env.CLINIC_SMTP_USER&&process.env.CLINIC_SMTP_PASSWORD&&process.env.CLINIC_EMAIL_FROM)}
+// Signed proof scoped to role, phone, operation, phase and current credential.
+function phoneProofMac(role,purpose,phase,to,current,expiry,nonce){
+ return createHmac('sha256',key()).update(JSON.stringify(['staff-phone-v2',role,purpose,phase,to,current,expiry,nonce])).digest('hex');
+}
+export function issuePhoneProof(role,purpose,phase,to,current,at=Date.now()){
+ const expiry=at+600000,nonce=randomBytes(24).toString('hex');
+ return expiry+'.'+nonce+'.'+phoneProofMac(role,purpose,phase,to,current,expiry,nonce);
+}
+export function validPhoneProof(token,role,purpose,phase,to,current,at=Date.now()){
+ if(typeof token!=='string'||!/^\d{13}\.[a-f0-9]{48}\.[a-f0-9]{64}$/.test(token))return false;
+ const [raw,nonce,mac]=token.split('.'),expiry=Number(raw);
+ if(expiry<=at||expiry>at+600000)return false;
+ return timingSafeEqual(Buffer.from(mac,'hex'),Buffer.from(phoneProofMac(role,purpose,phase,to,current,expiry,nonce),'hex'));
+}
 // Owner-controlled launch gate. The flag is an attestation, not a backup health probe.
 // Keep staff setup, reads, existing payment reconciliation and sign-in available.
 export async function clinicLiveIntakeReady(db,env=process.env){
  if(env.VERCEL_ENV!=='production'&&!(env.NODE_ENV==='production'&&!env.VERCEL))return true;
  if(env.CLINIC_LIVE_INTAKE_ENABLED!=='1'||!env.DATABASE_URL||!env.CLINIC_ORIGIN||! /^[0-9a-f]{64}$/i.test(env.CLINIC_ENCRYPTION_KEY||''))return false;
- if(!env.CLINIC_SMTP_HOST||!env.CLINIC_SMTP_USER||!env.CLINIC_SMTP_PASSWORD||!env.CLINIC_EMAIL_FROM||![465,587].includes(Number(env.CLINIC_SMTP_PORT||465)))return false;
  // Keep intake closed when staff cannot complete the required SMS sign-in.
  if(!/^\+923\d{9}$/.test(env.CLINIC_ADMIN_LOGIN_PHONE||'')||!/^\+923\d{9}$/.test(env.CLINIC_DOCTOR_LOGIN_PHONE||'')||env.CLINIC_ADMIN_LOGIN_PHONE===env.CLINIC_DOCTOR_LOGIN_PHONE)return false;
  if(!/^VA[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_SERVICE_SID||'')||!/^SK[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_API_KEY||'')||!String(env.CLINIC_VERIFY_API_SECRET||'').trim())return false;
- if(!db.staffPassword||!db.staffRecovery)return false;
- for(const role of ['admin','doctor'])if(!await db.staffPassword(role)||!await db.staffRecovery(role))return false;
+ if(!db.staffPassword)return false;
+ for(const role of ['admin','doctor'])if(!await db.staffPassword(role))return false;
  return true;
 }
 // Independent review intake: private contact is encrypted; reviews publish immediately.
 export function clinicReviewIntakeReady(env=process.env){
  return env.CLINIC_REVIEW_INTAKE_ENABLED==='1'&&Boolean(env.DATABASE_URL&&env.CLINIC_ORIGIN)&&/^[0-9a-f]{64}$/i.test(env.CLINIC_REVIEW_ENCRYPTION_KEY||'');
 }
-async function sendStaffCode(to,otp,purpose){
- const {default:nodemailer}=await import('nodemailer');
- const port=Number(process.env.CLINIC_SMTP_PORT||465);if(![465,587].includes(port))throw Error('Unsupported secure SMTP port');
- const transport=nodemailer.createTransport({host:process.env.CLINIC_SMTP_HOST,port,secure:port===465,requireTLS:port===587,auth:{user:process.env.CLINIC_SMTP_USER,pass:process.env.CLINIC_SMTP_PASSWORD},connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
- try{await transport.sendMail({from:process.env.CLINIC_EMAIL_FROM,to,subject:purpose==='setup'?'Verify your clinic recovery email':'Clinic password reset code',text:'Your clinic verification code is '+otp+'. It expires in 10 minutes. Do not share this code. If you did not request it, ignore this email.'})}finally{transport.close()}
-}
-
 const cookieName='clinic_session';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json',...extra}});
@@ -158,44 +162,30 @@ export async function handle(req,action){try{
  const db=await store();const b=method==='GET'?{}:await body(req);
 
 
- if(['staff-setup-start','staff-reset-start'].includes(action)&&method==='POST'){
-  const purpose=action==='staff-setup-start'?'setup':'reset';
-  await rate(db,req,'staff-email-'+purpose,5,900);
-  const role=b.role;requireStaffPhone(role,b.phone);
-  if(!db.issueStaffChallenge||!db.staffRecovery)fail(503,'Email verification unavailable');
-  if(!mailConfigured())fail(503,'Email verification is not configured. Contact the clinic owner.');
-  const address=email(b.recoveryEmail).toLowerCase();if(!address)fail(400,'Enter your recovery email');
-  const challengeId=randomBytes(24).toString('hex');
-  let emailEncrypted;
-  if(purpose==='setup'){
-   const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
-   if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
-   if(await db.staffPassword(role))fail(409,'Account already configured. Sign in.');
-   emailEncrypted=seal({email:address});
-  }else{
-   emailEncrypted=await db.staffRecovery(role);
-   if(!emailEncrypted||unseal(emailEncrypted).email!==address)return reply({challengeId,message:'If the email is registered, a code will be sent.'});
+ if(['staff-setup-start','staff-reset-start','staff-setup-verify','staff-reset-verify','staff-setup','staff-reset'].includes(action)&&method==='POST'){
+  const purpose=action.includes('setup')?'setup':'reset',starting=action.endsWith('-start'),checking=action.endsWith('-verify');
+  await rate(db,req,'staff-phone-'+purpose+(starting?'-start':checking?'-verify':'-save'),starting?5:10,900);
+  const role=b.role,to=requireStaffPhone(role,b.phone);
+  if(!db.staffPassword||!db.createStaffPassword||!db.resetStaffPasswordByPhone)fail(503,'Staff phone setup unavailable');
+  key();
+  const current=await db.staffPassword(role);
+  if(purpose==='setup'&&current)fail(409,'Account already configured. Sign in.');
+  if(purpose==='reset'&&!current)fail(400,'Account not configured. Complete first-time setup.');
+  if(starting){
+   if(!await verifySms(to))fail(503,'SMS verification unavailable');
+   return reply({challengeId:issuePhoneProof(role,purpose,'pending',to,current),message:'Enter the SMS code sent to your authorized phone.'});
   }
-  const otp=String(randomInt(0,1000000)).padStart(6,'0');
-  const issued=await db.issueStaffChallenge({role,purpose,challengeId,emailEncrypted,otpHash:staffOtpHash(role,purpose,challengeId,otp)});
-  if(!issued)fail(429,'Please wait before requesting another verification code');
-  try{await sendStaffCode(address,otp,purpose)}catch{fail(503,'Email delivery unavailable. Try again later.')}
-  return reply({challengeId,message:'If the email is registered, a code will be sent.'});
- }
- if(['staff-setup','staff-reset'].includes(action)&&method==='POST'){
-  const purpose=action==='staff-setup'?'setup':'reset';
-  await rate(db,req,'staff-verify-'+purpose,10,900);
-  const role=b.role;requireStaffPhone(role,b.phone);
-  if(!db.finishStaffChallenge)fail(503,'Email verification unavailable');
-  if(purpose==='setup'){
-   const setupHash=process.env[role==='admin'?'CLINIC_ADMIN_SETUP_HASH':'CLINIC_DOCTOR_SETUP_HASH'];
-   if(!passwordOK(b.setupCode,setupHash))fail(403,'Invalid or unavailable setup code');
+  if(checking){
+   if(!validPhoneProof(b.challengeId,role,purpose,'pending',to,current))fail(400,'Code expired or invalid. Request a new code.');
+   if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||!await verifySms(to,b.otp))fail(401,'Invalid or expired SMS code');
+   return reply({verifiedProof:issuePhoneProof(role,purpose,'verified',to,current)});
   }
+  if(!validPhoneProof(b.verifiedProof,role,purpose,'verified',to,current))fail(400,'Verify your mobile number first.');
   if(typeof b.password!=='string'||b.password.length<12||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase()===role)fail(400,'Choose and confirm a password of at least 12 characters');
-  if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||typeof b.challengeId!=='string'||!/^[a-f0-9]{48}$/.test(b.challengeId))fail(400,'Invalid verification code');
-  const salt=randomBytes(16).toString('hex');const encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
-  const ok=await db.finishStaffChallenge({role,purpose,challengeId:b.challengeId,otpHash:staffOtpHash(role,purpose,b.challengeId,b.otp),passwordHash:encoded});
-  if(!ok)fail(400,'Code expired, invalid or already used. Request a new code.');
+  const contact=purpose==='setup'?email(b.contactEmail):'';
+  const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
+  const ok=purpose==='setup'?await db.createStaffPassword(role,encoded,contact?seal({email:contact}):null):await db.resetStaffPasswordByPhone(role,current,encoded);
+  if(!ok)fail(409,'Account changed. Start again.');
   await audit(db,role,purpose==='setup'?'initial_staff_setup':'staff_password_reset','staff');
   return reply({ok:true},purpose==='setup'?201:200);
  }
