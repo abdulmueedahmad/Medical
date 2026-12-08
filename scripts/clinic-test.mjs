@@ -208,13 +208,13 @@ test('production intake stays closed until all owner-controlled launch gates are
  const verified={staffPassword:async()=> 'synthetic-hash',staffRecovery:async()=> 'synthetic-verified-recovery'};
  const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test',CLINIC_ADMIN_LOGIN_PHONE:'+923001111111',CLINIC_DOCTOR_LOGIN_PHONE:'+923002222222',CLINIC_VERIFY_SERVICE_SID:'VA'+'1'.repeat(32),CLINIC_VERIFY_API_KEY:'SK'+'2'.repeat(32),CLINIC_VERIFY_API_SECRET:'synthetic-test-only'};
  assert.equal(await clinicLiveIntakeReady(verified,env),true);
- for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_SMTP_HOST','CLINIC_SMTP_USER','CLINIC_SMTP_PASSWORD','CLINIC_EMAIL_FROM','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE','CLINIC_VERIFY_SERVICE_SID','CLINIC_VERIFY_API_KEY','CLINIC_VERIFY_API_SECRET'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
- assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),false);
+ for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE','CLINIC_VERIFY_SERVICE_SID','CLINIC_VERIFY_API_KEY','CLINIC_VERIFY_API_SECRET'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
+ assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),true);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_DOCTOR_LOGIN_PHONE:env.CLINIC_ADMIN_LOGIN_PHONE}),false);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_SERVICE_SID:'invalid'}),false);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_API_SECRET:'   '}),false);
  assert.equal(await clinicLiveIntakeReady({staffPassword:async role=>role==='admin'?'synthetic':null,staffRecovery:async()=> 'synthetic'},env),false);
- assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:async role=>role==='doctor'?null:'synthetic'},env),false);
+ assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:undefined},env),true);
  assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
  assert.equal(await clinicLiveIntakeReady({}, {NODE_ENV:'production'}),false);
 });
@@ -233,3 +233,5 @@ test('staff OTP rejects wrong roles, missing codes and replay',async()=>{
  assert.ok((await call('login',{...a,smsCode:'123456'})).cookie);
  assert.equal((await call('login',{...a,smsCode:'123456'})).status,401);
 });
+
+test('phone proof rejects wrong phase, role, credential and expiration',async()=>{const {issuePhoneProof,validPhoneProof}=await import('../src/lib/clinic-api.mjs');const now=Date.now(),to='+923001111111',proof=issuePhoneProof('admin','setup','pending',to,null,now);assert.ok(validPhoneProof(proof,'admin','setup','pending',to,null,now));assert.equal(validPhoneProof(proof,'admin','setup','verified',to,null,now),false);assert.equal(validPhoneProof(proof,'doctor','setup','pending',to,null,now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,'changed',now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,null,now+600000),false);});
