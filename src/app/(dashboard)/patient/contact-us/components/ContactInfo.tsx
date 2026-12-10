@@ -25,10 +25,10 @@ const ContactInfo = () => {
       icon: EnvelopeIcon,
       title: "Email Address",
       primary: "drnhm920@gmail.com",
-      secondary: "Response within 2 hours",
-      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
+      secondary: "Open your email app to send a message",
+      action: "mailto:drnhm920@gmail.com?subject=ENT%20Clinic%20Inquiry",
       color: "green",
-      isExternal: true
+      isExternal: false
     },
     {
       icon: MapPinIcon,

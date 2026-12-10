@@ -24,10 +24,10 @@ const ContactHero = () => {
       icon: EnvelopeIcon,
       title: "Email Us",
       info: "drnhm920@gmail.com",
-      description: "Response within 2 hours",
+      description: "Open your email app to send a message",
       color: "green",
-      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
-      isExternal: true
+      action: "mailto:drnhm920@gmail.com?subject=ENT%20Clinic%20Inquiry",
+      isExternal: false
     },
     {
       icon: MapPinIcon,
