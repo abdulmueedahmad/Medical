@@ -24,9 +24,9 @@ const ContactHero = () => {
       icon: EnvelopeIcon,
       title: "Email Us",
       info: "drnhm920@gmail.com",
-      description: "Open your email app to send a message",
+      description: "Write a message to the clinic",
       color: "green",
-      action: "mailto:drnhm920@gmail.com?subject=ENT%20Clinic%20Inquiry",
+      action: "/contact-email",
       isExternal: false
     },
     {

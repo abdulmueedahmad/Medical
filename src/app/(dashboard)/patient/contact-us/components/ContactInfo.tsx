@@ -25,8 +25,8 @@ const ContactInfo = () => {
       icon: EnvelopeIcon,
       title: "Email Address",
       primary: "drnhm920@gmail.com",
-      secondary: "Open your email app to send a message",
-      action: "mailto:drnhm920@gmail.com?subject=ENT%20Clinic%20Inquiry",
+      secondary: "Write a message to the clinic",
+      action: "/contact-email",
       color: "green",
       isExternal: false
     },
