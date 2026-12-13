@@ -59,11 +59,11 @@ export function StaffLogin(){
   setInvitation('');window.location.assign('/'+r.role);
  }catch(e){setMessage(err(e))}finally{setBusy(false)}}}>
  <p className="text-blue-600 font-semibold">Dr. Sharif's ENT Clinic</p><h1 className="text-3xl font-bold text-gray-900">{role?'Activate '+role+' account':'Secure staff login'}</h1>
- <p className="text-gray-600 text-sm">{role?'Use your authorized mobile number and choose a private password. This invitation is for one-time activation.':'Sign in with your authorized mobile number and personal password.'}</p>
+ <p className="text-gray-600 text-sm">{role?'Use your authorized mobile number and choose a private password of at least 8 characters. This invitation is for one-time activation.':'Sign in with your authorized mobile number and personal password.'}</p>
  <label className="block">Mobile number<input type="tel" autoComplete="username" maxLength={30} value={phone} onChange={e=>setPhone(e.target.value)} className={field} placeholder="03XXXXXXXXX" required/></label>
- <label className="block">Password<input type={showPassword?'text':'password'} autoComplete={role?'new-password':'current-password'} minLength={role?14:undefined} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} className={field} required/></label>
+ <label className="block">Password<input type={showPassword?'text':'password'} autoComplete={role?'new-password':'current-password'} minLength={role?8:undefined} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} className={field} required/></label>
  <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> Show password</label>
- {role&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={14} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
+ {role&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
  <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait...':role?'Activate account':'Sign in'}</button>
  {message&&<p role="status" className="text-gray-800">{message}</p>}
  <p className="text-sm text-gray-600">{role?'After activation, use the regular staff login page.':'First-time access or forgotten password? Contact the clinic owner for assistance.'}</p>
