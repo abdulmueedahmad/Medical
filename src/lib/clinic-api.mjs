@@ -158,7 +158,7 @@ export async function handle(req,action){try{
   await rate(db,req,'staff-invite-account',5,900,role);
   key();
   if(!db.activateStaffInvitation)fail(503,'Staff invitation setup unavailable');
-  if(typeof b.password!=='string'||b.password.length<14||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password'))fail(400,'Choose and confirm a unique password of at least 14 characters');
+  if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password'))fail(400,'Choose and confirm a unique password of at least 8 characters');
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
   const token=randomBytes(32).toString('hex');
   const session={id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)};
