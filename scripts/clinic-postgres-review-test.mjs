@@ -268,6 +268,8 @@ try{
  assert.equal(child.status,0,child.stderr||'Fresh-process persistence check failed');
  console.log('PASS: PostgreSQL review POST, encrypted contact storage, invalid-input rejection, and GET persistence in a new process.');
 
+ // Match the live clinic_items constraint for the staff activation regression.
+ await sql`ALTER TABLE public.clinic_items ADD CONSTRAINT clinic_items_kind_check CHECK (kind IN ('appointments','reviews','patients','records','audit','sessions','rate')) NOT VALID`;
  // Isolated invitation acceptance and normal sign-in, with synthetic staff only.
  await sql`CREATE TABLE public.clinic_staff_credentials (role text PRIMARY KEY, password_hash text NOT NULL)`;
  const {createHash}=await import('node:crypto');
@@ -286,6 +288,9 @@ try{
   const a=account(role);
   const activated=await staffCall('staff-invitation-activate',a);
   assert.equal(activated.status,201);assert.equal(activated.data.role,role);assert.ok(activated.cookie);
+  const markerId='staff-invitation:'+createHash('sha256').update(a.invitation).digest('hex');
+  const [marker]=await sql`SELECT doc FROM public.clinic_items WHERE kind='audit' AND id=${markerId}`;
+  assert.equal(marker.doc.action,'staff_invitation_activated');assert.equal(marker.doc.role,role);
   assert.equal((await staffCall('session',null,activated.cookie)).data.role,role);
   assert.equal((await staffCall('staff-invitation-activate',a)).status,409);
   assert.equal((await staffCall('logout',{},activated.cookie)).status,200);
