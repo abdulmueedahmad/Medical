@@ -182,7 +182,7 @@ export async function handle(req,action){try{
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
  if(action==='database-storage'&&method==='GET'){
-  await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
+  await staff(req,db,['admin']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
   await rate(db,req,'database-storage',20,60);
   const metrics=await db.storageMetrics(),raw=process.env.CLINIC_DATABASE_CAPACITY_BYTES||'';
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
