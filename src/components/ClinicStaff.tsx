@@ -48,31 +48,27 @@ function PaymentNotices({role}:{role:Role}){
  </section>;
 }
 export function StaffLogin(){
- const [phone,setPhone]=useState(''),[smsCode,setSmsCode]=useState(''),[smsSent,setSmsSent]=useState(false);
- const [role,setRole]=useState<Role>('admin'),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[contactEmail,setContactEmail]=useState(''),[challengeId,setChallengeId]=useState(''),[verifiedProof,setVerifiedProof]=useState(''),[mode,setMode]=useState<'login'|'setup'|'recovery'>('login'),[message,setMessage]=useState(''),[busy,setBusy]=useState(false);
- function clear(){setPhone('');setSmsCode('');setSmsSent(false);setPassword('');setConfirmPassword('');setContactEmail('');setChallengeId('');setVerifiedProof('');setMessage('')}
- function changeMode(next:'login'|'setup'|'recovery'){clear();setMode(next)}
- const action=mode==='setup'?'staff-setup':'staff-reset';
- async function requestCode(){const r=await api(action+'-start',{role,phone});setChallengeId(r.challengeId);setVerifiedProof('');setSmsCode('');setMessage(r.message)}
- return <div className="bg-gray-50 py-16 px-5"><form className={panel+' max-w-md mx-auto space-y-4'} onSubmit={async e=>{e.preventDefault();setBusy(true);setMessage('');try{
- if(mode==='login'){if(!smsSent){await api('login-start',{role,phone,password});setSmsSent(true);setMessage('Enter the WhatsApp code sent to your authorized phone.');}else{const r=await api('login',{role,phone,password,smsCode});window.location.assign('/'+r.role);}}
- else if(!challengeId){await requestCode()}
- else if(!verifiedProof){const r=await api(action+'-verify',{role,phone,challengeId,otp:smsCode});setVerifiedProof(r.verifiedProof);setSmsCode('');setMessage('Mobile number verified. Choose your password.')}
- else{if(password!==confirmPassword)throw new Error('Passwords do not match.');await api(action,{role,phone,verifiedProof,password,confirmPassword,contactEmail});changeMode('login');setMessage('Password saved. Sign in with your new password.')}
+ const [phone,setPhone]=useState(''),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[invitation,setInvitation]=useState(''),[role,setRole]=useState<Role|null>(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[showPassword,setShowPassword]=useState(false);
+ useEffect(()=>{
+  const p=new URLSearchParams(window.location.hash.slice(1));const r=p.get('role'),t=p.get('invite');
+  if((r==='admin'||r==='doctor')&&t&&/^[a-f0-9]{64}$/.test(t)){setRole(r);setInvitation(t);window.history.replaceState(null,'',window.location.pathname);}
+ },[]);
+ return <div className="bg-gray-50 py-16 px-5"><form className={panel+' max-w-md mx-auto space-y-4'} onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setMessage('');try{
+  const r=role?await api('staff-invitation-activate',{role,phone,invitation,password,confirmPassword}):await api('login',{phone,password});
+  if(r.role!=='admin'&&r.role!=='doctor')throw new Error('Invalid staff session');
+  setInvitation('');window.location.assign('/'+r.role);
  }catch(e){setMessage(err(e))}finally{setBusy(false)}}}>
- <p className="text-blue-600 font-semibold">Dr. Sharif's ENT Clinic</p><h1 className="text-3xl font-bold text-gray-900">{mode==='setup'?'Create your account':mode==='recovery'?'Forgot password':'Secure staff login'}</h1>
- <p className="text-gray-600 text-sm">Restricted to authorized clinic staff.</p>
- <label className="block">Staff role<select className={field} disabled={busy||smsSent||!!challengeId} value={role} onChange={e=>{clear();setRole(e.target.value as Role)}}><option value="admin">admin</option><option value="doctor">doctor</option></select></label>
- <label className="block">Authorized mobile number<input type="tel" autoComplete="tel" maxLength={30} disabled={busy||smsSent||!!challengeId} value={phone} onChange={e=>setPhone(e.target.value)} className={field} placeholder="03XXXXXXXXX" required/></label>
- {(mode==='login'||!!verifiedProof)&&<label className="block">{mode==='login'?'Password':'Choose your password (at least 12 characters)'}<input type="password" autoComplete={mode==='login'?'current-password':'new-password'} minLength={mode==='login'?undefined:12} maxLength={128} value={password} disabled={busy||smsSent} onChange={e=>setPassword(e.target.value)} className={field} required/></label>}
- {((mode==='login'&&smsSent)||(mode!=='login'&&!!challengeId&&!verifiedProof))&&<label className="block">Six-digit WhatsApp code<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={smsCode} onChange={e=>setSmsCode(e.target.value)} className={field} required/></label>}
- {mode!=='login'&&verifiedProof&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={12} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
- {mode==='setup'&&verifiedProof&&<label className="block">Email address (optional, not used for verification)<input type="email" autoComplete="email" maxLength={200} value={contactEmail} onChange={e=>setContactEmail(e.target.value)} className={field}/></label>}
- <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait...':mode==='login'?(smsSent?'Verify and sign in':'Send WhatsApp code'):verifiedProof?'Save password':challengeId?'Verify WhatsApp code':'Send WhatsApp code'}</button>
- {mode!=='login'&&challengeId&&<button type="button" disabled={busy} className="text-blue-700 text-sm" onClick={async()=>{setBusy(true);setMessage('');try{await requestCode()}catch(e){setMessage(err(e))}finally{setBusy(false)}}}>{verifiedProof?'Restart verification':'Resend code'}</button>}
- {mode==='login'&&smsSent&&<button type="button" disabled={busy} className="text-blue-700 text-sm" onClick={()=>{setSmsSent(false);setSmsCode('');setMessage('');}}>Change details / request another code</button>}
+ <p className="text-blue-600 font-semibold">Dr. Sharif's ENT Clinic</p><h1 className="text-3xl font-bold text-gray-900">{role?'Activate '+role+' account':'Secure staff login'}</h1>
+ <p className="text-gray-600 text-sm">{role?'Use your authorized mobile number and choose a private password. This invitation is for one-time activation.':'Sign in with your authorized mobile number and personal password.'}</p>
+ <label className="block">Mobile number<input type="tel" autoComplete="username" maxLength={30} value={phone} onChange={e=>setPhone(e.target.value)} className={field} placeholder="03XXXXXXXXX" required/></label>
+ <label className="block">Password<input type={showPassword?'text':'password'} autoComplete={role?'new-password':'current-password'} minLength={role?14:undefined} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} className={field} required/></label>
+ <label className="flex gap-2 items-center text-sm"><input type="checkbox" checked={showPassword} onChange={e=>setShowPassword(e.target.checked)}/> Show password</label>
+ {role&&<label className="block">Confirm password<input type="password" autoComplete="new-password" minLength={14} maxLength={128} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} className={field} required/></label>}
+ <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait...':role?'Activate account':'Sign in'}</button>
  {message&&<p role="status" className="text-gray-800">{message}</p>}
- <div className="flex flex-wrap gap-4 text-sm text-blue-700">{mode==='login'?<><button type="button" disabled={busy} onClick={()=>changeMode('setup')}>First-time setup</button><button type="button" disabled={busy} onClick={()=>changeMode('recovery')}>Forgot password?</button></>:<button type="button" disabled={busy} onClick={()=>changeMode('login')}>Back to sign in</button>}</div></form></div>
+ <p className="text-sm text-gray-600">{role?'After activation, use the regular staff login page.':'First-time access or forgotten password? Contact the clinic owner for assistance.'}</p>
+ {role&&<button type="button" className="text-blue-700 text-sm" onClick={()=>{setRole(null);setInvitation('');setPassword('');setConfirmPassword('');setMessage('')}}>Back to sign in</button>}
+ </form></div>
 }
 
 // Only mount this workspace inside an authenticated doctor dashboard, after the server enables offline devices.
