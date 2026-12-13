@@ -267,5 +267,35 @@ try{
  `],{cwd:process.cwd(),env:{...process.env,CI_REVIEW_ID:review.id,CI_PUBLIC_REVIEW_ID:pending.id},encoding:'utf8',timeout:30000});
  assert.equal(child.status,0,child.stderr||'Fresh-process persistence check failed');
  console.log('PASS: PostgreSQL review POST, encrypted contact storage, invalid-input rejection, and GET persistence in a new process.');
+
+ // Isolated invitation acceptance and normal sign-in, with synthetic staff only.
+ await sql`CREATE TABLE public.clinic_staff_credentials (role text PRIMARY KEY, password_hash text NOT NULL)`;
+ const {createHash}=await import('node:crypto');
+ process.env.CLINIC_ADMIN_LOGIN_PHONE='+923001111111';
+ process.env.CLINIC_DOCTOR_LOGIN_PHONE='+923002222222';
+ const invitations=Object.fromEntries(['admin','doctor'].map(role=>[role,randomBytes(32).toString('hex')]));
+ for(const role of ['admin','doctor'])process.env['CLINIC_'+role.toUpperCase()+'_INVITE']=createHash('sha256').update(invitations[role]).digest('hex')+':'+(Date.now()+600000);
+ const staffCall=async(action,body,cookie='')=>{
+  const r=await handle(new Request(origin+'/api/clinic/'+action,{method:body?'POST':'GET',headers:{origin,'content-type':'application/json',cookie,'x-real-ip':'192.0.2.44'},...(body?{body:JSON.stringify(body)}:{})}),action);
+  return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};
+ };
+ const account=role=>({role,phone:process.env['CLINIC_'+role.toUpperCase()+'_LOGIN_PHONE'],password:'Synthetic-'+role+'-long-passphrase',confirmPassword:'Synthetic-'+role+'-long-passphrase',invitation:invitations[role]});
+ assert.equal((await staffCall('staff-invitation-activate',{...account('admin'),invitation:invitations.doctor})).status,401);
+ assert.equal((await staffCall('staff-invitation-activate',{...account('doctor'),phone:account('admin').phone})).status,401);
+ for(const role of ['admin','doctor']){
+  const a=account(role);
+  const activated=await staffCall('staff-invitation-activate',a);
+  assert.equal(activated.status,201);assert.equal(activated.data.role,role);assert.ok(activated.cookie);
+  assert.equal((await staffCall('session',null,activated.cookie)).data.role,role);
+  assert.equal((await staffCall('staff-invitation-activate',a)).status,409);
+  assert.equal((await staffCall('logout',{},activated.cookie)).status,200);
+  assert.equal((await staffCall('session',null,activated.cookie)).status,401);
+  assert.equal((await staffCall('login',{phone:a.phone,password:'incorrect'})).status,401);
+  const login=await staffCall('login',{phone:a.phone,password:a.password});
+  assert.equal(login.status,200);assert.equal(login.data.role,role);
+  assert.equal((await staffCall('session',null,login.cookie)).data.role,role);
+ }
+ console.log('PASS: Separate invitation activation, replay rejection, session creation and subsequent password sign-in.');
+
 }catch(e){console.error(e);process.exitCode=1}finally{await sql.end({timeout:2})}
 process.exit(process.exitCode||0);
