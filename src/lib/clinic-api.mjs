@@ -1,3 +1,4 @@
+import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
 import {answerClinicWithAI} from './clinic-chat-ai.mjs';
 import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gateway-live-verification.mjs';
@@ -34,18 +35,6 @@ function requireStaffPhone(role,value){
  if(normalized!==allowed)fail(401,'Invalid login');return allowed;
 }
 function staffPhoneBinding(role,to){return createHmac('sha256',key()).update(JSON.stringify(['staff-phone-v1',role,to])).digest('hex')}
-async function verifyWhatsApp(to,code){
- const service=process.env.CLINIC_VERIFY_SERVICE_SID,user=process.env.CLINIC_VERIFY_API_KEY,secret=process.env.CLINIC_VERIFY_API_SECRET;
- if(!/^VA[0-9a-f]{32}$/i.test(service||'')||!/^SK[0-9a-f]{32}$/i.test(user||'')||!String(secret||'').trim())fail(503,'WhatsApp verification is not configured. Contact the clinic owner.');
- const checking=code!==undefined;
- const params=new URLSearchParams(checking?{To:to,Code:code}:{To:to,Channel:'whatsapp'});
- let response,result;
- try{response=await fetch('https://verify.twilio.com/v2/Services/'+service+'/'+(checking?'VerificationCheck':'Verifications'),{method:'POST',headers:{Authorization:'Basic '+Buffer.from(user+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});result=await response.json()}catch{fail(503,'WhatsApp verification unavailable')}
- if(checking&&[400,404].includes(response.status))return false;
- if(response.status===429)fail(429,'Too many verification attempts. Try again later.');
- if(!response.ok)fail(503,'WhatsApp verification unavailable');
- return result.to===to&&result.service_sid===service&&result.status===(checking?'approved':'pending');
-}
 // Signed proof scoped to role, phone, operation, phase and current credential.
 function phoneProofMac(role,purpose,phase,to,current,expiry,nonce){
  return createHmac('sha256',key()).update(JSON.stringify(['staff-phone-v2',role,purpose,phase,to,current,expiry,nonce])).digest('hex');
@@ -65,9 +54,8 @@ export function validPhoneProof(token,role,purpose,phase,to,current,at=Date.now(
 export async function clinicLiveIntakeReady(db,env=process.env){
  if(env.VERCEL_ENV!=='production'&&!(env.NODE_ENV==='production'&&!env.VERCEL))return true;
  if(env.CLINIC_LIVE_INTAKE_ENABLED!=='1'||!env.DATABASE_URL||!env.CLINIC_ORIGIN||! /^[0-9a-f]{64}$/i.test(env.CLINIC_ENCRYPTION_KEY||''))return false;
- // Keep intake closed when staff cannot complete the required WhatsApp sign-in.
+ // Keep intake closed when staff cannot complete the required staff sign-in.
  if(!/^\+923\d{9}$/.test(env.CLINIC_ADMIN_LOGIN_PHONE||'')||!/^\+923\d{9}$/.test(env.CLINIC_DOCTOR_LOGIN_PHONE||'')||env.CLINIC_ADMIN_LOGIN_PHONE===env.CLINIC_DOCTOR_LOGIN_PHONE)return false;
- if(!/^VA[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_SERVICE_SID||'')||!/^SK[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_API_KEY||'')||!String(env.CLINIC_VERIFY_API_SECRET||'').trim())return false;
  if(!db.staffPassword)return false;
  for(const role of ['admin','doctor'])if(!await db.staffPassword(role))return false;
  return true;
@@ -80,9 +68,9 @@ const cookieName='clinic_session';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json',...extra}});
 function cookie(req,value,maxAge){return `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${new URL(req.url).protocol==='https:'||process.env.VERCEL?'; Secure':''}`}
-async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');if(s.phoneBinding!==staffPhoneBinding(s.role,allowedStaffPhone(s.role)))fail(401,'Sign in again with phone verification');return s}
+async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');if(s.phoneBinding!==staffPhoneBinding(s.role,allowedStaffPhone(s.role)))fail(401,'Sign in again');return s}
 async function audit(db,role,action,target){await db.insert('audit',{id:id(),role,action,target,createdAt:now()})}
-async function rate(db,req,action,limit,seconds){const ip=(req.headers.get('x-real-ip')||req.headers.get('x-forwarded-for')||'local').split(',')[0];const bucket=Math.floor(Date.now()/(seconds*1000));const key=hash(`${action}|${ip}|${bucket}`);for(let i=0;i<limit;i++){try{await db.insert('rate',{id:key+'-'+i,createdAt:now(),expiresAt:new Date((bucket+2)*seconds*1000)});return}catch(e){if(!duplicate(e))throw e}}fail(429,'Too many requests; try again later')}
+async function rate(db,req,action,limit,seconds,scope){const ip=scope||(req.headers.get('x-real-ip')||req.headers.get('x-forwarded-for')||'local').split(',')[0];const bucket=Math.floor(Date.now()/(seconds*1000));const key=hash(`${action}|${ip}|${bucket}`);for(let i=0;i<limit;i++){try{await db.insert('rate',{id:key+'-'+i,createdAt:now(),expiresAt:new Date((bucket+2)*seconds*1000)});return}catch(e){if(!duplicate(e))throw e}}fail(429,'Too many requests; try again later')}
 
 // Notification recipients are clinic staff only. No patient identifiers or clinical details are sent.
 // Provider acceptance is not proof of delivery. The dashboard remains the source of truth.
@@ -163,41 +151,31 @@ export async function handle(req,action){try{
  const db=await store();const b=method==='GET'?{}:await body(req);
 
 
- if(['staff-setup-start','staff-reset-start','staff-setup-verify','staff-reset-verify','staff-setup','staff-reset'].includes(action)&&method==='POST'){
-  const purpose=action.includes('setup')?'setup':'reset',starting=action.endsWith('-start'),checking=action.endsWith('-verify');
-  await rate(db,req,'staff-phone-'+purpose+(starting?'-start':checking?'-verify':'-save'),starting?5:10,900);
+ if(action==='staff-invitation-activate'&&method==='POST'){
+  await rate(db,req,'staff-invite',8,900);
   const role=b.role,to=requireStaffPhone(role,b.phone);
-  if(!db.staffPassword||!db.createStaffPassword||!db.resetStaffPasswordByPhone)fail(503,'Staff phone setup unavailable');
+  if(!invitationAllowed(role,b.invitation))fail(401,'Invalid or expired invitation. Contact the clinic owner.');
+  await rate(db,req,'staff-invite-account',5,900,role);
   key();
-  const current=await db.staffPassword(role);
-  if(purpose==='setup'&&current)fail(409,'Account already configured. Sign in.');
-  if(purpose==='reset'&&!current)fail(400,'Account not configured. Complete first-time setup.');
-  if(starting){
-   if(!await verifyWhatsApp(to))fail(503,'WhatsApp verification unavailable');
-   return reply({challengeId:issuePhoneProof(role,purpose,'pending',to,current),message:'Enter the WhatsApp code sent to your authorized phone.'});
-  }
-  if(checking){
-   if(!validPhoneProof(b.challengeId,role,purpose,'pending',to,current))fail(400,'Code expired or invalid. Request a new code.');
-   if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||!await verifyWhatsApp(to,b.otp))fail(401,'Invalid or expired WhatsApp code');
-   return reply({verifiedProof:issuePhoneProof(role,purpose,'verified',to,current)});
-  }
-  if(!validPhoneProof(b.verifiedProof,role,purpose,'verified',to,current))fail(400,'Verify your mobile number first.');
-  if(typeof b.password!=='string'||b.password.length<12||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase()===role)fail(400,'Choose and confirm a password of at least 12 characters');
-  const contact=purpose==='setup'?email(b.contactEmail):'';
+  if(!db.activateStaffInvitation)fail(503,'Staff invitation setup unavailable');
+  if(typeof b.password!=='string'||b.password.length<14||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password'))fail(400,'Choose and confirm a unique password of at least 14 characters');
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
-  const ok=purpose==='setup'?await db.createStaffPassword(role,encoded,contact?seal({email:contact}):null):await db.resetStaffPasswordByPhone(role,current,encoded);
-  if(!ok)fail(409,'Account changed. Start again.');
-  await audit(db,role,purpose==='setup'?'initial_staff_setup':'staff_password_reset','staff');
-  return reply({ok:true},purpose==='setup'?201:200);
+  const token=randomBytes(32).toString('hex');
+  const session={id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)};
+  const ok=await db.activateStaffInvitation({role,passwordHash:encoded,inviteHash:hash(b.invitation),session,auditEvent:{id:id(),role,action:'staff_invitation_activated',target:'staff',createdAt:now()}});
+  if(!ok)fail(409,'Invitation already used or account already exists. Sign in or contact the clinic owner.');
+  return reply({role},201,{'Set-Cookie':cookie(req,token,28800)});
  }
- if(['login-start','login'].includes(action)&&method==='POST'){
-  const starting=action==='login-start';await rate(db,req,action,starting?5:8,900);
-  const role=b.role,to=requireStaffPhone(role,b.phone);
+ if(action==='login'&&method==='POST'){
+  await rate(db,req,'login',8,900);
+  let to;try{to=phone(b.phone)}catch{fail(401,'Invalid login')}
+  const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
+  if(!role||(b.role!==undefined&&b.role!==role))fail(401,'Invalid login');
+  await rate(db,req,'login-account',12,900,role);
   const stored=db.staffPassword?await db.staffPassword(role):null;
-  const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
-  if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();
-  if(starting){if(!await verifyWhatsApp(to))fail(503,'WhatsApp verification unavailable');return reply({ok:true})}
-  if(typeof b.smsCode!=='string'||!/^\d{6}$/.test(b.smsCode)||!await verifyWhatsApp(to,b.smsCode))fail(401,'Invalid or expired WhatsApp code');
+  // Synthetic local regression accounts only; hosted environments require an activated database account.
+  const local=(!process.env.VERCEL&&process.env.NODE_ENV!=='production'&&!process.env.DATABASE_URL&&!process.env.MONGODB_URI)?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
+  if(!passwordOK(b.password,stored||local))fail(401,'Invalid login');key();
   const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});
   await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)});
  }
