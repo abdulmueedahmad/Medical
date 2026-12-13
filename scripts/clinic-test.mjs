@@ -3,24 +3,11 @@ import test from 'node:test';import assert from 'node:assert/strict';import {mkd
 if(process.env.DATABASE_URL||process.env.MONGODB_URI||process.env.VERCEL)throw Error('Run clinic tests in an isolated local environment without database or hosting credentials');
 const dir=mkdtempSync(join(tmpdir(),'clinic-test-'));process.env.CLINIC_SQLITE_PATH=join(dir,'test.sqlite');delete process.env.MONGODB_URI;delete process.env.VERCEL;delete process.env.OPENAI_API_KEY;delete process.env.CLINIC_REQUIRE_MONGO;process.env.CLINIC_ORIGIN='http://localhost:3000';process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
 for(const [role,pw] of [['ADMIN','admin-test-pass'],['DOCTOR','doctor-test-pass']]){const salt=randomBytes(16).toString('hex');process.env[`CLINIC_${role}_PASSWORD_HASH`]=salt+':'+scryptSync(pw,salt,64).toString('hex')}
-// Synthetic staff numbers and provider credentials; no network SMS is sent.
+// Synthetic local staff accounts.
 process.env.CLINIC_ADMIN_LOGIN_PHONE='+923001111111';
 process.env.CLINIC_DOCTOR_LOGIN_PHONE='+923002222222';
-process.env.CLINIC_VERIFY_SERVICE_SID='VA'+'1'.repeat(32);
-process.env.CLINIC_VERIFY_API_KEY='SK'+'2'.repeat(32);
-process.env.CLINIC_VERIFY_API_SECRET='synthetic-test-only';
-const originalFetch=globalThis.fetch, pendingSms=new Set();
-globalThis.fetch=async(input,init)=>{
- const url=String(input);
- if(!url.startsWith('https://verify.twilio.com/v2/Services/'))return originalFetch(input,init);
- const params=new URLSearchParams(init.body),to=params.get('To'),check=url.endsWith('/VerificationCheck');
- let status='pending';
- if(check){status=pendingSms.has(to)&&params.get('Code')==='123456'?'approved':'pending';if(status==='approved')pendingSms.delete(to)}
- else pendingSms.add(to);
- return Response.json({to,service_sid:process.env.CLINIC_VERIFY_SERVICE_SID,status});
-};
 const credentials=role=>({role,phone:role==='admin'?process.env.CLINIC_ADMIN_LOGIN_PHONE:process.env.CLINIC_DOCTOR_LOGIN_PHONE,password:role+'-test-pass'});
-async function signIn(call,role){const data=credentials(role);assert.equal((await call('login-start','POST',data)).status,200);const result=await call('login','POST',{...data,smsCode:'123456'});assert.equal(result.status,200);return result.cookie}
+async function signIn(call,role){const data=credentials(role);const result=await call('login','POST',data);assert.equal(result.status,200);return result.cookie}
 const {handle}=await import('../src/lib/clinic-api.mjs');const {store}=await import('../src/lib/clinic-store.mjs');
 async function req(action,method='GET',data,session='',query='',origin='http://localhost:3000'){const r=await handle(new Request('http://localhost:3000/api/clinic/'+action+query,{method,headers:{origin,'Content-Type':'application/json',cookie:session},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}}
 let admin,doctor,appointmentId,patientId,reviewId;
@@ -208,11 +195,9 @@ test('production intake stays closed until all owner-controlled launch gates are
  const verified={staffPassword:async()=> 'synthetic-hash',staffRecovery:async()=> 'synthetic-verified-recovery'};
  const env={VERCEL:'1',VERCEL_ENV:'production',CLINIC_LIVE_INTAKE_ENABLED:'1',DATABASE_URL:'postgres://synthetic.invalid/clinic',CLINIC_ORIGIN:'https://clinic.example',CLINIC_ENCRYPTION_KEY:'a'.repeat(64),CLINIC_SMTP_HOST:'mail.example',CLINIC_SMTP_USER:'synthetic',CLINIC_SMTP_PASSWORD:'synthetic',CLINIC_EMAIL_FROM:'clinic@example.test',CLINIC_ADMIN_LOGIN_PHONE:'+923001111111',CLINIC_DOCTOR_LOGIN_PHONE:'+923002222222',CLINIC_VERIFY_SERVICE_SID:'VA'+'1'.repeat(32),CLINIC_VERIFY_API_KEY:'SK'+'2'.repeat(32),CLINIC_VERIFY_API_SECRET:'synthetic-test-only'};
  assert.equal(await clinicLiveIntakeReady(verified,env),true);
- for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE','CLINIC_VERIFY_SERVICE_SID','CLINIC_VERIFY_API_KEY','CLINIC_VERIFY_API_SECRET'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
+ for(const key of ['CLINIC_LIVE_INTAKE_ENABLED','DATABASE_URL','CLINIC_ORIGIN','CLINIC_ENCRYPTION_KEY','CLINIC_ADMIN_LOGIN_PHONE','CLINIC_DOCTOR_LOGIN_PHONE'])assert.equal(await clinicLiveIntakeReady(verified,{...env,[key]:undefined}),false,key);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_SMTP_PORT:'25'}),true);
  assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_DOCTOR_LOGIN_PHONE:env.CLINIC_ADMIN_LOGIN_PHONE}),false);
- assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_SERVICE_SID:'invalid'}),false);
- assert.equal(await clinicLiveIntakeReady(verified,{...env,CLINIC_VERIFY_API_SECRET:'   '}),false);
  assert.equal(await clinicLiveIntakeReady({staffPassword:async role=>role==='admin'?'synthetic':null,staffRecovery:async()=> 'synthetic'},env),false);
  assert.equal(await clinicLiveIntakeReady({...verified,staffRecovery:undefined},env),true);
  assert.equal(await clinicLiveIntakeReady({}, {VERCEL:'1',VERCEL_ENV:'preview'}),true);
@@ -221,17 +206,15 @@ test('production intake stays closed until all owner-controlled launch gates are
 
 test('database storage is admin-only and fails closed for SQLite',async()=>{const call=async(action,method='GET',data,session='')=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin:'http://localhost:3000','Content-Type':'application/json',cookie:session,'x-real-ip':'192.0.2.98'},...(data?{body:JSON.stringify(data)}:{})}),action);return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};const a=await signIn(call,'admin'),d=await signIn(call,'doctor');assert.equal((await req('database-storage')).status,401);assert.equal((await req('database-storage','GET',undefined,d)).status,403);assert.equal((await req('database-storage','GET',undefined,a)).status,503)});
 
-test('staff OTP rejects wrong roles, missing codes and replay',async()=>{
- const call=async(action,data)=>{const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method:'POST',headers:{origin:'http://localhost:3000','Content-Type':'application/json','x-real-ip':'192.0.2.97'},body:JSON.stringify(data)}),action);return {status:r.status,cookie:r.headers.get('set-cookie')}};
- const a=credentials('admin');
- assert.equal((await call('login-start',{...a,phone:credentials('doctor').phone})).status,401);
- assert.equal((await call('staff-setup-start',{...a,phone:'03009999999'})).status,401);
- assert.equal((await call('staff-reset-start',{...a,phone:'03009999999'})).status,401);
- assert.equal((await call('login-start',a)).status,200);
- assert.equal((await call('login',a)).status,401);
- assert.equal((await call('login',{...a,smsCode:'999999'})).status,401);
- assert.ok((await call('login',{...a,smsCode:'123456'})).cookie);
- assert.equal((await call('login',{...a,smsCode:'123456'})).status,401);
+test('invitation role, digest and expiry validation',async()=>{
+ const {invitationAllowed}=await import('../src/lib/clinic-staff-invitation.mjs');
+ const {createHash}=await import('node:crypto');
+ const token=randomBytes(32).toString('hex'),at=Date.now();
+ const env={CLINIC_ADMIN_INVITE:createHash('sha256').update(token).digest('hex')+':'+(at+60000)};
+ assert.equal(invitationAllowed('admin',token,env,at),true);
+ assert.equal(invitationAllowed('doctor',token,env,at),false);
+ assert.equal(invitationAllowed('admin','f'.repeat(64),env,at),false);
+ assert.equal(invitationAllowed('admin',token,env,at+60001),false);
 });
 
 test('phone proof rejects wrong phase, role, credential and expiration',async()=>{const {issuePhoneProof,validPhoneProof}=await import('../src/lib/clinic-api.mjs');const now=Date.now(),to='+923001111111',proof=issuePhoneProof('admin','setup','pending',to,null,now);assert.ok(validPhoneProof(proof,'admin','setup','pending',to,null,now));assert.equal(validPhoneProof(proof,'admin','setup','verified',to,null,now),false);assert.equal(validPhoneProof(proof,'doctor','setup','pending',to,null,now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,'changed',now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,null,now+600000),false);});
