@@ -34,16 +34,16 @@ function requireStaffPhone(role,value){
  if(normalized!==allowed)fail(401,'Invalid login');return allowed;
 }
 function staffPhoneBinding(role,to){return createHmac('sha256',key()).update(JSON.stringify(['staff-phone-v1',role,to])).digest('hex')}
-async function verifySms(to,code){
+async function verifyWhatsApp(to,code){
  const service=process.env.CLINIC_VERIFY_SERVICE_SID,user=process.env.CLINIC_VERIFY_API_KEY,secret=process.env.CLINIC_VERIFY_API_SECRET;
- if(!/^VA[0-9a-f]{32}$/i.test(service||'')||!/^SK[0-9a-f]{32}$/i.test(user||'')||!secret)fail(503,'SMS verification is not configured. Contact the clinic owner.');
+ if(!/^VA[0-9a-f]{32}$/i.test(service||'')||!/^SK[0-9a-f]{32}$/i.test(user||'')||!String(secret||'').trim())fail(503,'WhatsApp verification is not configured. Contact the clinic owner.');
  const checking=code!==undefined;
- const params=new URLSearchParams(checking?{To:to,Code:code}:{To:to,Channel:'sms'});
+ const params=new URLSearchParams(checking?{To:to,Code:code}:{To:to,Channel:'whatsapp'});
  let response,result;
- try{response=await fetch('https://verify.twilio.com/v2/Services/'+service+'/'+(checking?'VerificationCheck':'Verifications'),{method:'POST',headers:{Authorization:'Basic '+Buffer.from(user+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});result=await response.json()}catch{fail(503,'SMS verification unavailable')}
+ try{response=await fetch('https://verify.twilio.com/v2/Services/'+service+'/'+(checking?'VerificationCheck':'Verifications'),{method:'POST',headers:{Authorization:'Basic '+Buffer.from(user+':'+secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(10000)});result=await response.json()}catch{fail(503,'WhatsApp verification unavailable')}
  if(checking&&[400,404].includes(response.status))return false;
  if(response.status===429)fail(429,'Too many verification attempts. Try again later.');
- if(!response.ok)fail(503,'SMS verification unavailable');
+ if(!response.ok)fail(503,'WhatsApp verification unavailable');
  return result.to===to&&result.service_sid===service&&result.status===(checking?'approved':'pending');
 }
 // Signed proof scoped to role, phone, operation, phase and current credential.
@@ -65,7 +65,7 @@ export function validPhoneProof(token,role,purpose,phase,to,current,at=Date.now(
 export async function clinicLiveIntakeReady(db,env=process.env){
  if(env.VERCEL_ENV!=='production'&&!(env.NODE_ENV==='production'&&!env.VERCEL))return true;
  if(env.CLINIC_LIVE_INTAKE_ENABLED!=='1'||!env.DATABASE_URL||!env.CLINIC_ORIGIN||! /^[0-9a-f]{64}$/i.test(env.CLINIC_ENCRYPTION_KEY||''))return false;
- // Keep intake closed when staff cannot complete the required SMS sign-in.
+ // Keep intake closed when staff cannot complete the required WhatsApp sign-in.
  if(!/^\+923\d{9}$/.test(env.CLINIC_ADMIN_LOGIN_PHONE||'')||!/^\+923\d{9}$/.test(env.CLINIC_DOCTOR_LOGIN_PHONE||'')||env.CLINIC_ADMIN_LOGIN_PHONE===env.CLINIC_DOCTOR_LOGIN_PHONE)return false;
  if(!/^VA[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_SERVICE_SID||'')||!/^SK[0-9a-f]{32}$/i.test(env.CLINIC_VERIFY_API_KEY||'')||!String(env.CLINIC_VERIFY_API_SECRET||'').trim())return false;
  if(!db.staffPassword)return false;
@@ -173,12 +173,12 @@ export async function handle(req,action){try{
   if(purpose==='setup'&&current)fail(409,'Account already configured. Sign in.');
   if(purpose==='reset'&&!current)fail(400,'Account not configured. Complete first-time setup.');
   if(starting){
-   if(!await verifySms(to))fail(503,'SMS verification unavailable');
-   return reply({challengeId:issuePhoneProof(role,purpose,'pending',to,current),message:'Enter the SMS code sent to your authorized phone.'});
+   if(!await verifyWhatsApp(to))fail(503,'WhatsApp verification unavailable');
+   return reply({challengeId:issuePhoneProof(role,purpose,'pending',to,current),message:'Enter the WhatsApp code sent to your authorized phone.'});
   }
   if(checking){
    if(!validPhoneProof(b.challengeId,role,purpose,'pending',to,current))fail(400,'Code expired or invalid. Request a new code.');
-   if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||!await verifySms(to,b.otp))fail(401,'Invalid or expired SMS code');
+   if(typeof b.otp!=='string'||!/^\d{6}$/.test(b.otp)||!await verifyWhatsApp(to,b.otp))fail(401,'Invalid or expired WhatsApp code');
    return reply({verifiedProof:issuePhoneProof(role,purpose,'verified',to,current)});
   }
   if(!validPhoneProof(b.verifiedProof,role,purpose,'verified',to,current))fail(400,'Verify your mobile number first.');
@@ -196,8 +196,8 @@ export async function handle(req,action){try{
   const stored=db.staffPassword?await db.staffPassword(role):null;
   const legacy=(!process.env.VERCEL||process.env.VERCEL_ENV==='preview')?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
   if(!passwordOK(b.password,stored||legacy))fail(401,'Invalid login');key();
-  if(starting){if(!await verifySms(to))fail(503,'SMS verification unavailable');return reply({ok:true})}
-  if(typeof b.smsCode!=='string'||!/^\d{6}$/.test(b.smsCode)||!await verifySms(to,b.smsCode))fail(401,'Invalid or expired SMS code');
+  if(starting){if(!await verifyWhatsApp(to))fail(503,'WhatsApp verification unavailable');return reply({ok:true})}
+  if(typeof b.smsCode!=='string'||!/^\d{6}$/.test(b.smsCode)||!await verifyWhatsApp(to,b.smsCode))fail(401,'Invalid or expired WhatsApp code');
   const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});
   await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)});
  }
