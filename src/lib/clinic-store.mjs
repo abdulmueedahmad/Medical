@@ -70,11 +70,16 @@ async function connectPostgres(){
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
  root.createStaffPassword=async(role,passwordHash,contactEncrypted=null)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted) VALUES (${role},${passwordHash},${contactEncrypted}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
  root.activateStaffInvitation=async({role,passwordHash,inviteHash,session,auditEvent})=>sql.begin(async tx=>{
+  // Use the existing audit kind, permitted by the production schema.
+  // A deterministic audit ID preserves single-use enforcement even if credentials are later removed.
+  const markerId='staff-invitation:'+inviteHash;
+  const [previous]=await tx`SELECT id FROM public.clinic_items WHERE (kind='audit' AND id=${markerId}) OR (kind='staff_invitation_used' AND id=${inviteHash}) LIMIT 1`;
+  if(previous)return false;
   const created=await tx`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;
   if(!created.length)return false;
-  const used=await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('staff_invitation_used',${inviteHash},${tx.json({id:inviteHash,role,createdAt:new Date().toISOString()})}) ON CONFLICT(kind,id) DO NOTHING RETURNING id`;
+  const used=await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${markerId},${tx.json({...auditEvent,id:markerId})}) ON CONFLICT(kind,id) DO NOTHING RETURNING id`;
   if(!used.length)throw Error('Invitation was already consumed');
-  const db=adapter(tx);await db.insert('sessions',session);await db.insert('audit',auditEvent);return true;
+  const db=adapter(tx);await db.insert('sessions',session);return true;
  });
  root.resetStaffPasswordByPhone=async(role,expectedHash,passwordHash)=>sql.begin(async tx=>{
   const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND password_hash=${expectedHash} RETURNING role`;
