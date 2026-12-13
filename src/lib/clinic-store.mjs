@@ -69,6 +69,13 @@ async function connectPostgres(){
  root.gatewayPreviewSave=async(provider,encrypted)=>{await sql`INSERT INTO public.clinic_gateway_preview_config(provider,encrypted_credentials) VALUES (${provider},${encrypted}) ON CONFLICT(provider) DO UPDATE SET encrypted_credentials=EXCLUDED.encrypted_credentials,updated_at=now()`};
  root.staffPassword=async role=>{const [r]=await sql`SELECT password_hash FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.password_hash??null};
  root.createStaffPassword=async(role,passwordHash,contactEncrypted=null)=>{const r=await sql`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted) VALUES (${role},${passwordHash},${contactEncrypted}) ON CONFLICT(role) DO NOTHING RETURNING role`;return r.length===1};
+ root.activateStaffInvitation=async({role,passwordHash,inviteHash,session,auditEvent})=>sql.begin(async tx=>{
+  const created=await tx`INSERT INTO public.clinic_staff_credentials(role,password_hash) VALUES (${role},${passwordHash}) ON CONFLICT(role) DO NOTHING RETURNING role`;
+  if(!created.length)return false;
+  const used=await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('staff_invitation_used',${inviteHash},${tx.json({id:inviteHash,role,createdAt:new Date().toISOString()})}) ON CONFLICT(kind,id) DO NOTHING RETURNING id`;
+  if(!used.length)throw Error('Invitation was already consumed');
+  const db=adapter(tx);await db.insert('sessions',session);await db.insert('audit',auditEvent);return true;
+ });
  root.resetStaffPasswordByPhone=async(role,expectedHash,passwordHash)=>sql.begin(async tx=>{
   const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND password_hash=${expectedHash} RETURNING role`;
   if(!changed.length)return false;
