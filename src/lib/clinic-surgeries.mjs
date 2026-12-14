@@ -41,6 +41,14 @@ export const surgeries = Object.freeze([
     "maxPrice": 250000
   },
   {
+    "id": "mastoid-exploration",
+    "name": "Mastoid Exploration",
+    "priceRange": "Rs. 1,50,000 to 3,00,000",
+    "description": "Surgical exploration of the mastoid area behind the ear, when clinically indicated.",
+    "minPrice": 150000,
+    "maxPrice": 300000
+  },
+  {
     "id": "tonsillectomy",
     "name": "Tonsillectomy",
     "priceRange": "Rs. 1,00,000 to 2,00,000",
