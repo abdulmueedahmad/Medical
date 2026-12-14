@@ -2,7 +2,8 @@
 
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #173343;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -12,15 +13,28 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Shared clinic visual foundation; existing component colors remain authoritative. */
+html { scroll-padding-top: 8rem; }
+body { line-height: 1.6; }
+h1, h2, h3 { letter-spacing: -0.025em; text-wrap: balance; }
+main { isolation: isolate; }
+main :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font: inherit; }
+:where(a, button, input, select, textarea):focus-visible { outline: 3px solid #087e86; outline-offset: 3px; }
+:where(button, a) { -webkit-tap-highlight-color: rgba(8,126,134,.12); }
+::selection { background: #ccece9; color: #123c49; }
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  :where(button, a) { transition: background-color .18s ease, color .18s ease, box-shadow .18s ease; }
+}
+@media (max-width: 640px) {
+  main :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea) { font-size: 16px; }
 }
