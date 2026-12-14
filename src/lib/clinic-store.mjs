@@ -106,7 +106,7 @@ async function connectPostgres(){
  root.finishStaffChallenge=async({role,purpose,challengeId,otpHash,passwordHash,expectedHash})=>sql.begin(async tx=>{
  const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose=${purpose} AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
  if(!row)return false;
- if(row.otp_hash!==otpHash){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose=${purpose}`;return false}
+ if(!row.otp_hash.split('.').includes(otpHash)){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose=${purpose}`;return false}
  if(purpose==='setup'){
  const created=await tx`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted,recovery_verified_at) VALUES (${role},${passwordHash},${row.email_encrypted},now()) ON CONFLICT(role) DO NOTHING RETURNING role`;if(!created.length)return false;
  }else{
