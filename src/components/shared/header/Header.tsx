@@ -54,7 +54,7 @@ const Header = () => {
                 <span className="text-xs sm:text-sm font-medium">0335 6372826</span>
               </a>
               <a
-                href="https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com"
+                href="mailto:drnhm920@gmail.com"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="hidden sm:flex items-center space-x-2 text-white hover:text-green-100 transition-colors duration-200"
@@ -211,7 +211,7 @@ const Header = () => {
             
             {/* Mobile Email Link */}
             <a
-              href="https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com"
+              href="mailto:drnhm920@gmail.com"
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center space-x-2 px-4 py-3 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all duration-200 sm:hidden"
