@@ -154,11 +154,62 @@ export function clinicOriginAllowed(req,env=process.env){
  return allowed.has(origin);
 }
 
+
+// Staff-only password recovery; fail closed until an approved Verify service is configured.
+// A dedicated Verify service must be used exclusively for clinic password recovery.
+function recoveryConfig(env=process.env){
+ const account=env.CLINIC_RECOVERY_TWILIO_ACCOUNT_SID,secret=env.CLINIC_RECOVERY_TWILIO_AUTH_TOKEN,service=env.CLINIC_RECOVERY_TWILIO_SERVICE_SID;
+ if(env.CLINIC_STAFF_RECOVERY_ENABLED!=='1'||!/^AC[a-f0-9]{32}$/i.test(account||'')||!secret||!/^VA[a-f0-9]{32}$/i.test(service||''))return null;
+ return {account,secret,service};
+}
+export async function staffRecoveryVerify(cfg,operation,fields,fetcher=fetch){
+ const url='https://verify.twilio.com/v2/Services/'+cfg.service+'/'+(operation==='start'?'Verifications':'VerificationCheck');
+ let response;
+ try{response=await fetcher(url,{method:'POST',headers:{Authorization:'Basic '+Buffer.from(cfg.account+':'+cfg.secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),signal:AbortSignal.timeout(8000)});}catch{fail(503,'Verification service temporarily unavailable');}
+ if(!response.ok){if(operation==='check'&&[400,404].includes(response.status))return null;if(response.status===429)fail(429,'Too many requests; try again later');fail(503,'Verification service temporarily unavailable');}
+ try{return await response.json()}catch{fail(503,'Verification service temporarily unavailable')}
+}
+
 export async function handle(req,action){try{
  const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
  if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
  const db=await store();const b=method==='GET'?{}:await body(req);
 
+
+
+ if(action==='staff-recovery-status'&&method==='GET'){
+  return reply({available:Boolean(recoveryConfig()&&db.staffPassword&&db.resetStaffPasswordByPhone)});
+ }
+ if(action==='staff-recovery-start'&&method==='POST'){
+  const cfg=recoveryConfig();if(!cfg||!db.staffPassword||!db.resetStaffPasswordByPhone)fail(503,'Password recovery is not configured. Contact the clinic owner.');
+  key();await rate(db,req,'staff-recovery-start',5,900);
+  let to;try{to=phone(b.phone)}catch{fail(400,'Enter a valid mobile number')}
+  const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
+  const fake=()=>reply({verificationId:'VE'+randomBytes(16).toString('hex'),proof:Date.now()+600000+'.'+randomBytes(24).toString('hex')+'.'+randomBytes(32).toString('hex')});
+  if(!role)return fake();
+  await rate(db,req,'staff-recovery-account-start',3,900,role);
+  const current=await db.staffPassword(role);if(!current)return fake();
+  const v=await staffRecoveryVerify(cfg,'start',{To:to,Channel:'sms'});
+  if(v?.status!=='pending'||v.to!==to||!/^VE[a-f0-9]{32}$/i.test(v.sid||''))fail(503,'Verification service temporarily unavailable');
+  return reply({verificationId:v.sid,proof:issuePhoneProof(role,'reset','verify:'+v.sid,to,current)});
+ }
+ if(action==='staff-recovery-reset'&&method==='POST'){
+  const cfg=recoveryConfig();if(!cfg||!db.staffPassword||!db.resetStaffPasswordByPhone)fail(503,'Password recovery is not configured. Contact the clinic owner.');
+  key();await rate(db,req,'staff-recovery-reset',10,900);
+  let to;try{to=phone(b.phone)}catch{fail(400,'Invalid or expired verification')}
+  const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
+  if(!role||!/^VE[a-f0-9]{32}$/i.test(b.verificationId||'')||typeof b.code!=='string'||!/^\d{4,10}$/.test(b.code))fail(400,'Invalid or expired verification');
+  await rate(db,req,'staff-recovery-account-reset',5,900,role);
+  const current=await db.staffPassword(role);
+  if(!current||!validPhoneProof(b.proof,role,'reset','verify:'+b.verificationId,to,current))fail(400,'Invalid or expired verification');
+  if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password')||passwordOK(b.password,current))fail(400,'Choose and confirm a new unique password of at least 8 characters');
+  const v=await staffRecoveryVerify(cfg,'check',{VerificationSid:b.verificationId,Code:b.code});
+  if(v?.status!=='approved'||v.to!==to||v.sid!==b.verificationId)fail(400,'Invalid or expired verification');
+  const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
+  if(!await db.resetStaffPasswordByPhone(role,current,encoded))fail(409,'Password changed. Start recovery again.');
+  try{await audit(db,role,'staff_password_reset','staff')}catch{console.error('Staff password reset audit unavailable')}
+  return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)});
+ }
 
  if(action==='staff-invitation-activate'&&method==='POST'){
   await rate(db,req,'staff-invite',8,900);
