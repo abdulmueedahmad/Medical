@@ -49,7 +49,9 @@
   --color-gray-800: #21394a;
   --color-gray-900: #172b3b;
 }
-html { -webkit-text-size-adjust: 100%; scroll-padding-top: 8rem; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 9rem; scroll-behavior: smooth; }
+/* Keep in-page destinations visible below the sticky clinic header. */
+main [id] { scroll-margin-top: 0.75rem; }
 body { background: var(--background); color: var(--foreground); font-family: Arial, Helvetica, sans-serif; }
 main, section, article, form, fieldset, .grid > *, .flex > * { min-width: 0; }
 img, video, iframe { max-width: 100%; }
@@ -61,7 +63,7 @@ p, h1, h2, h3, h4, label, a, button { overflow-wrap: anywhere; }
 .clinic-chat-log { flex: 1 1 auto; min-height: 3.5rem; }
 @media (max-width: 639px) {
   input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px; }
-  main section { scroll-margin-top: 6rem; }
+  main section[id] { scroll-margin-top: 0.75rem; }
   .clinic-staff article, .clinic-staff section { overflow-wrap: anywhere; }
   .clinic-chat-panel { width: min(380px, calc(100vw - 2rem - env(safe-area-inset-right))); }
 }
