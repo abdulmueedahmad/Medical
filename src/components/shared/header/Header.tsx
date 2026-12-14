@@ -36,40 +36,6 @@ const Header = () => {
 
   return (
     <header className="clinic-site-header bg-white sticky top-0 z-50">
-      {/* Top contact bar */}
-      <div className="bg-gradient-to-r from-green-600 to-emerald-600">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-3">
-            {/* Tagline - Hidden on mobile */}
-            <div className="hidden md:block text-white text-sm font-medium">
-              Committed to Caring for You - Your Trusted Healthcare Partner
-            </div>
-            
-            {/* Contact info - Responsive layout */}
-            <div className="flex items-center space-x-3 sm:space-x-6 ml-auto">
-              <a
-                href="tel:03356372826"
-                className="flex items-center space-x-1 sm:space-x-2 text-white hover:text-green-100 transition-colors duration-200"
-              >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                </svg>
-                <span className="text-xs sm:text-sm font-medium">0335 6372826</span>
-              </a>
-              <a
-                href="/contact-email"
-                className="hidden sm:flex items-center space-x-2 text-white hover:text-green-100 transition-colors duration-200"
-              >
-                <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-                <span className="text-sm font-medium">drnhm920@gmail.com</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Main header */}
       <div className="bg-white border-b border-gray-100">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
