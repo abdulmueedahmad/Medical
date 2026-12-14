@@ -125,7 +125,7 @@ Expanded services to include comprehensive care for ear, nose, and throat condit
                     <div className="text-sm text-orange-600 font-semibold mb-2">2024 - Present</div>
                     <h3 className="font-bold text-gray-900 mb-2">Leading Healthcare Provider</h3>
                     <p className="text-gray-600 text-sm">
-                      The clinic reports that Dr. Sharif has 16 years of professional experience and has served more than 1,000,000 patients during his career.
+                      The clinic reports that Dr. Sharif has 16 years of professional experience and has served more than 500,000 patients during his career.
                     </p>
                   </div>
                 </div>
