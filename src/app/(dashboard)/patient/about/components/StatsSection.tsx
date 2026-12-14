@@ -13,7 +13,7 @@ const StatsSection = () => {
   };
   const stats = [
     {
-      number: "15,000+",
+      number: "400,000+",
       label: "Patients Served",
       description: "Happy families trust us with their healthcare needs",
       icon: (
