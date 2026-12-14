@@ -3,17 +3,20 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.content.Intent;
 import android.net.Uri;
-import android.widget.*;
-import android.view.Gravity;
+import android.webkit.*;
 public class MainActivity extends Activity {
- @Override public void onCreate(Bundle state) {
- super.onCreate(state);
- LinearLayout layout=new LinearLayout(this); layout.setOrientation(1); layout.setGravity(Gravity.CENTER); layout.setPadding(32,48,32,48);
- TextView title=new TextView(this); title.setText("Dr Sharif ENT Clinic"); title.setTextSize(26); layout.addView(title);
- TextView info=new TextView(this); info.setText("Appointments and clinic services"); layout.addView(info);
- Button booking=new Button(this); booking.setText("Book appointment"); booking.setOnClickListener(v->open("/booking")); layout.addView(booking);
- Button website=new Button(this); website.setText("Clinic website"); website.setOnClickListener(v->open("/")); layout.addView(website);
- setContentView(layout);
+ private WebView web;
+ private boolean trusted(Uri u){return "https".equals(u.getScheme()) && ("www.drsharifentclinic.com".equalsIgnoreCase(u.getHost()) || "drsharifentclinic.com".equalsIgnoreCase(u.getHost())) && u.getUserInfo()==null && (u.getPort()==-1 || u.getPort()==443);}
+ @Override public void onCreate(Bundle state){
+ super.onCreate(state); web=new WebView(this); setContentView(web);
+ WebSettings s=web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSafeBrowsingEnabled(true); s.setSupportMultipleWindows(false);
+ WebView.setWebContentsDebuggingEnabled(false); CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
+ web.setWebViewClient(new WebViewClient(){
+ @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){Uri u=req.getUrl(); if(trusted(u))return false; if(req.isForMainFrame() && "https".equals(u.getScheme())){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(android.content.ActivityNotFoundException e){}} return true;}
+ @Override public void onReceivedSslError(WebView v,SslErrorHandler h,android.net.http.SslError e){h.cancel();}
+ });
+ web.loadUrl("https://www.drsharifentclinic.com/");
  }
- private void open(String path){ try { startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.drsharifentclinic.com"+path))); } catch(android.content.ActivityNotFoundException e){ Toast.makeText(this,"No browser available",Toast.LENGTH_LONG).show(); } }
+ @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+ @Override protected void onDestroy(){web.destroy();super.onDestroy();}
 }
