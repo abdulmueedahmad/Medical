@@ -60,6 +60,12 @@ function LiveMerchantSetup(){
  {message&&<p role="status">{message}</p>}
  </form>;
 }
+function EmergencyPaymentStop(){
+ const [paused,setPaused]=useState<boolean|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ useEffect(()=>{let active=true;fetch('/api/clinic/payment-emergency-stop',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error();const d=await r.json();if(active)setPaused(d.paused===true)}).catch(()=>{if(active)setMessage('Safety status unavailable. Do not accept new online payments.')});return()=>{active=false}},[]);
+ return <section className="border border-red-300 rounded-xl p-4 space-y-3"><h3 className="font-bold">Emergency payment protection</h3><p role="status" className="text-sm">{paused===null?'Safety status unknown':paused?'New payment collection paused':'Payment collection safety gate open — provider readiness is separate'}</p><p className="text-sm">Stop new online payment requests during a suspected incident. Existing payments must still be reconciled in the provider portal. Ordinary appointments are unaffected by this switch. Restart requires a verified owner-controlled recovery; no automatic restart.</p>
+ <form className="space-y-2" onSubmit={async e=>{e.preventDefault();if(busy)return;const f=e.currentTarget;const d=new FormData(f);setBusy(true);setMessage('');try{const r=await fetch('/api/clinic/payment-emergency-stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:d.get('password'),confirm:d.get('confirm')==='on'})});const v=await r.json();if(!r.ok||v.paused!==true)throw Error(v.error||'Unable to confirm stop');setPaused(true);setMessage('Emergency stop recorded. Check provider portal for existing payments.')}catch(e){setMessage(e instanceof Error?e.message:'Stop unavailable; contact owner and payment provider.')}finally{f.reset();setBusy(false)}}}><label className="block text-sm">Current doctor password<input name="password" type="password" autoComplete="current-password" required className="block w-full border rounded p-2"/></label><label className="flex gap-2 text-sm"><input type="checkbox" name="confirm" required/>Confirm emergency stop</label><button disabled={busy} className="rounded bg-red-700 text-white px-4 py-2 disabled:opacity-50">Pause new online payments</button></form>{message&&<p role="status" className="text-sm">{message}</p>}</section>;
+}
 export default function PaymentGatewayManagement(){
  const [capabilities,setCapabilities]=useState<{environment:string;sandboxAvailable:boolean;liveSetupAvailable:boolean;verificationSupported:{jazzcash:boolean;easypaisa:boolean}}|null>(null);
  const [statusError,setStatusError]=useState(false);
@@ -84,6 +90,7 @@ export default function PaymentGatewayManagement(){
  <p>Easypaisa production verification: {capabilities.verificationSupported.easypaisa?'Adapter configured; account verification required':'Not integrated'}</p>
  {!capabilities.liveSetupAvailable&&<p>Live credential entry is not enabled on this deployment.</p>}
  </div>}
+ <EmergencyPaymentStop/>
  {capabilities?.liveSetupAvailable&&<LiveMerchantSetup/>}
  {capabilities?.sandboxAvailable&&<><WalletSandboxSetup/><JazzCashSandboxCheckout/><JazzCashSandboxInquiry/></>}
  </section>;
