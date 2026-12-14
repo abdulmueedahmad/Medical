@@ -186,25 +186,27 @@ async function sendRecoveryCode(cfg,to,code,link){
 }
 // Notify only the contact address supplied on the booking; never include clinical details.
 // Use only each role's verified recovery address; never expose it in the booking response.
-async function notifyStaffBookingEmail(db,record){
+async function sendVerifiedStaffAlert(db,role,subject,message,idempotencyKey){
  const env=process.env;
  const apiKey=env.CLINIC_RESEND_API_KEY||env.RESEND_API_KEY||(env.CLINIC_SMTP_HOST==='smtp.resend.com'&&env.CLINIC_SMTP_USER==='resend'?env.CLINIC_SMTP_PASSWORD:'');
  const from=env.CLINIC_RESEND_FROM||env.CLINIC_SMTP_FROM;
- const states=await Promise.all(['admin','doctor'].map(async role=>{
-  if(env.VERCEL_ENV!=='production'||!apiKey||!from||!db.staffRecovery)return [role,'not_configured'];
-  try{
-   const encrypted=await db.staffRecovery(role);
-   if(!encrypted)return [role,'no_verified_email'];
-   const to=unseal(encrypted).email;
-   if(!to)return [role,'no_verified_email'];
-   const message='A new appointment request is waiting for review. Queue #'+record.queueNumber+'. Sign in to the secure clinic dashboard to approve, reject or reschedule: https://www.drsharifentclinic.com/staff';
-   const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':'clinic-booking-'+record.id+'-'+role},body:JSON.stringify({from,to:[to],subject:'New clinic appointment — review requested',text:message}),signal:AbortSignal.timeout(10000)});
-   if(!res.ok)return [role,'failed'];
-   const result=await res.json();
-   return [role,result.id?'accepted':'unconfirmed'];
-  }catch{return [role,'unconfirmed']}
- }));
- return Object.fromEntries(states);
+ if(env.VERCEL_ENV!=='production'||!apiKey||!from||!db.staffRecovery)return {state:'not_configured'};
+ try{
+  const encrypted=await db.staffRecovery(role);
+  if(!encrypted)return {state:'no_verified_email'};
+  const to=unseal(encrypted).email;
+  if(!to)return {state:'no_verified_email'};
+  const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':idempotencyKey},body:JSON.stringify({from,to:[to],subject,text:message}),signal:AbortSignal.timeout(10000)});
+  if(!res.ok){console.warn('Clinic staff email rejected',role,res.status);return {state:'failed',httpStatus:res.status}}
+  const result=await res.json();
+  return result.id?{state:'accepted',providerId:String(result.id)}:{state:'unconfirmed'};
+ }catch{console.warn('Clinic staff email outcome unconfirmed',role);return {state:'unconfirmed'}}
+}
+async function notifyStaffBookingEmail(db,record){
+ const message='A new appointment request is waiting for review. Queue #'+record.queueNumber+'. Sign in to the secure clinic dashboard to approve, reject or reschedule: https://www.drsharifentclinic.com/staff';
+ const roles=['admin','doctor'];
+ const results=await Promise.all(roles.map(role=>sendVerifiedStaffAlert(db,role,'New clinic appointment — review requested',message,'clinic-booking-'+record.id+'-'+role)));
+ return {states:Object.fromEntries(roles.map((role,i)=>[role,results[i].state])),receipts:Object.fromEntries(roles.map((role,i)=>[role,{...results[i],checkedAt:now()}]))};
 }
 async function notifyPatientDecision(db,appointmentId,to,event){
  let state='not_configured',providerId;
@@ -256,6 +258,12 @@ export async function handle(req,action){try{
  if(action==='staff-recovery-enrollment-status'&&method==='GET'){
   const s=await staff(req,db,['admin','doctor']);
   return reply({available:Boolean(recoveryConfig()&&db.enrollStaffRecovery),verified:Boolean(db.staffRecovery&&await db.staffRecovery(s.role))});
+ }
+ if(action==='staff-email-test'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']);
+  await rate(db,req,'staff-email-test',3,900,s.role);
+  const result=await sendVerifiedStaffAlert(db,s.role,'Clinic appointment alert test','This is a test of new appointment email alerts for your clinic account. No patient record has been created.','clinic-test-'+id());
+  return reply({state:result.state,providerId:result.providerId||null});
  }
  if(action==='staff-recovery-enroll-start'&&method==='POST'){
   const s=await staff(req,db,['admin','doctor']),cfg=recoveryConfig();
@@ -459,7 +467,7 @@ export async function handle(req,action){try{
   return reply(checkout);
  }
  if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db)||!await paymentCollectionAllowed(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(encryptionKeyValue())&&(config.test||await db.staffPassword?.('doctor')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
- if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:id(),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
+ if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:id(),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
  if(action==='payment-submit'&&method==='POST'){
   await rate(db,req,'payment-submit',10,900);
   const appointmentId=text(b.id,80,true);
