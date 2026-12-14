@@ -355,6 +355,23 @@ export async function handle(req,action){try{
   });await audit(db,s.role,'surgery_quote',appointmentId);return reply({ok:true});
  }
  if(action==='appointments'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);const url=new URL(req.url),filter={};const status=url.searchParams.get('status');if(['pending','approved','rejected','completed','cancelled'].includes(status))filter.status=status;const {items:rows,nextOffset}=await page(db,req,'appointments',filter);await audit(db,s.role,'list_appointments','appointments');return reply({appointments:rows.map(r=>appointment(r,s.role)),nextOffset})}
+ // Doctor-only removal from the active worklist. Never erase medical, audit or payment history.
+ if(action==='appointment-archive'&&method==='POST'){
+  const s=await staff(req,db,['doctor']);const appointmentId=text(b.id,80,true);
+  if(typeof b.restore!=='boolean'||b.confirm!==true)fail(400,'Confirm the archive action');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');
+   if(b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');
+   if(Boolean(row.archivedAt)===!b.restore)fail(409,'Appointment archive status changed, refresh first');
+   const changedAt=now();const changes={updatedAt:changedAt,archivedAt:b.restore?null:changedAt};
+   if(!b.restore&&['pending','approved'].includes(row.status)){
+    changes.status=row.status==='pending'?'rejected':'cancelled';changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null;
+   }
+   if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first');
+   await audit(tx,s.role,b.restore?'restore_archived_appointment':'archive_appointment',appointmentId);
+  });
+  return reply({ok:true});
+ }
  if(action==='approve'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);const appointmentId=text(b.id,80,true);await db.queueTransaction(async tx=>{const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');if(!['pending','approved'].includes(row.status))fail(409,'Appointment closed');if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');const status=b.status;if(!['approved','rejected','cancelled'].includes(status))fail(400,'Invalid status');let changes={status,updatedAt:now()};if(status==='approved'){if(row.status==='pending'){const [first]=await tx.list('appointments',{status:'pending'},1);if(first?.id!==row.id)fail(409,'Approve the earliest pending queue number first.')}const day=date(b.date,true),time=text(b.time,5,true);if(day<today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||new Date(`${day}T${time}:00+05:00`).getTime()<=Date.now())fail(400,'Select a future date and time (Pakistan time)');changes={...changes,scheduledDate:day,scheduledTime:time,slot:day+'T'+time};for(let offset=0;;offset+=250){const approved=await tx.list('appointments',{status:'approved'},250,offset);if(approved.some(a=>a.id!==row.id&&((a.queueNumber<row.queueNumber&&a.slot>=changes.slot)||(a.queueNumber>row.queueNumber&&a.slot<=changes.slot))))fail(409,'Select a time that preserves the first-come, first-served queue order.');if(approved.length<250)break}}else{changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null}try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}});await audit(db,s.role,b.status,appointmentId);return reply({ok:true})}
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
