@@ -216,7 +216,6 @@ export async function handle(req,action){try{
   await rate(db,req,'recovery-enroll-ip',5,900);await rate(db,req,'recovery-enroll-role',3,900,s.role);
   const current=await db.staffPassword(s.role);
   if(!passwordOK(b.currentPassword,current))fail(403,'Current password required');
-  if(await db.staffRecovery(s.role))fail(409,'Recovery email is already verified. Contact the clinic owner for changes.');
   const to=recoveryAddress(b.email);
   const challengeId=await issueRecoveryEmail(db,cfg,s.role,'setup',to,current,seal({email:to}));
   return reply({challengeId});
