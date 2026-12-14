@@ -7,6 +7,7 @@ import {
   ShieldCheckIcon,
   VideoCameraIcon
 } from '@heroicons/react/24/outline';
+import { surgeries } from '@/lib/clinic-surgeries.mjs';
 
 const MedicalConsultationPage = () => {
   const handleBookConsultation = () => {
@@ -33,16 +34,7 @@ const MedicalConsultationPage = () => {
     }
   ];
 
-  const specialties = [
-    "Submandibular Gland Excision",
-    "Bronchoscopy", 
-    "Tympanoplasty Thyroglossal Cyst / Sinus Surgery",
-    "Rhinoplasty",
-    "Tympanoplasty",
-    "Tonsillectomy",
-    "Esophagoscopy",
-    "Septoplasty",
-  ];
+  const specialties = surgeries;
 
   const processSteps = [
     {
@@ -187,9 +179,15 @@ const MedicalConsultationPage = () => {
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-            {specialties.map((specialty, index) => (
-              <div key={index} className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl p-4 text-center hover:shadow-lg transition-shadow">
-                <span className="font-medium text-gray-900">{specialty}</span>
+            {specialties.map((specialty) => (
+              <div key={specialty.id} className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl p-4 text-center hover:shadow-lg transition-shadow">
+                <span className="font-medium text-gray-900">{specialty.name}</span>
+                {specialty.id === "mastoid-exploration" && (
+                  <div className="mt-2 text-sm text-gray-700">
+                    <span className="block">Estimated procedure cost</span>
+                    <span className="block font-semibold">PKR {specialty.minPrice.toLocaleString("en-PK")} – {specialty.maxPrice.toLocaleString("en-PK")}</span>
+                  </div>
+                )}
               </div>
             ))}
           </div>
