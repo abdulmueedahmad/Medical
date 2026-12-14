@@ -62,11 +62,11 @@ const AboutHero = () => {
             {/* Quick Stats */}
             <div className="grid grid-cols-2 gap-3 sm:gap-6 pt-8 border-t border-gray-200">
               <div className="text-center">
-                <div className="text-3xl font-bold text-blue-600">11</div>
-                <div className="text-sm text-gray-600">Years Experience</div>
+                <div className="text-3xl font-bold text-blue-600">16</div>
+                <div className="text-sm text-gray-600">Years Experience</div><div className="text-xs text-gray-500">Clinic-reported</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-green-600">400,000+</div>
+                <div className="text-3xl font-bold text-green-600">1,000,000+</div>
                 <div className="text-sm text-gray-600">Patients Served</div><div className="text-xs text-gray-500">Clinic-reported</div>
               </div>
               {/* <div className="text-center">
