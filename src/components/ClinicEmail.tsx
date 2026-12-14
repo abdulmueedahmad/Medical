@@ -10,12 +10,12 @@ export default function ClinicEmail(){
   try{await navigator.clipboard.writeText(value);setStatus(label+' copied.');}
   catch{setStatus('Select and copy the text manually.');}
  }
- return <section className="mx-auto my-8 w-[calc(100%-2rem)] max-w-2xl space-y-5 rounded-3xl border border-slate-200 bg-white p-6 sm:p-9 text-slate-900 shadow-sm dark:border-slate-600 dark:bg-[#202020] dark:text-slate-100">
+ return <section className="mx-auto my-8 w-[calc(100%-2rem)] max-w-2xl space-y-5 rounded-3xl border border-slate-200 bg-white p-6 sm:p-9 text-slate-900 shadow-sm" style={{backgroundColor:'#ffffff',color:'#123d32',colorScheme:'light'}}>
  <div><h1 className="text-3xl font-bold tracking-tight">Email Us</h1><p className="mt-2 text-sm">Write your inquiry here, then open your email application to send it to the clinic.</p></div>
- <label className="block text-sm font-medium">To<input readOnly value={address} onFocus={e=>e.currentTarget.select()} className="mt-2 block clinic-email-field"/></label>
+ <label className="block text-sm font-medium">To<span className="mt-2 block rounded-xl border border-emerald-200 bg-emerald-50 p-4 font-bold break-all" style={{color:"#064e3b",backgroundColor:"#eff9f4",fontSize:"1.125rem"}}>{address}</span></label>
  <button type="button" onClick={()=>copy(address,'Email address')} className="rounded-lg border border-current px-4 py-2 text-sm font-semibold">Copy email address</button>
- <label className="block text-sm font-medium">Subject<input value={subject} maxLength={120} onChange={e=>setSubject(e.target.value)} className="mt-2 block clinic-email-field"/></label>
- <label className="block text-sm font-medium">Message<textarea value={message} maxLength={1000} rows={5} onChange={e=>setMessage(e.target.value)} placeholder="Write a general inquiry" className="mt-2 block clinic-email-field"/></label>
+ <label className="block text-sm font-medium">Subject<input value={subject} maxLength={120} onChange={e=>setSubject(e.target.value)} className="mt-2 block clinic-email-field" style={{color:"#123d32",WebkitTextFillColor:"#123d32",backgroundColor:"#f8faf9",colorScheme:"light",caretColor:"#123d32"}}/></label>
+ <label className="block text-sm font-medium">Message<textarea value={message} maxLength={1000} rows={5} onChange={e=>setMessage(e.target.value)} placeholder="Write a general inquiry" className="mt-2 block clinic-email-field" style={{color:"#123d32",WebkitTextFillColor:"#123d32",backgroundColor:"#f8faf9",colorScheme:"light",caretColor:"#123d32"}}/></label>
  <p className="text-xs">Please do not include private medical records, passwords or payment credentials.</p>
  <a href={mailto} onClick={()=>setStatus('If your email app opens, review the recipient and message, then press Send there.')} className="block rounded-xl bg-[#08736d] px-4 py-3 text-center font-semibold text-white">Open Email App</a>
  <button type="button" onClick={()=>copy(message,'Message')} className="w-full rounded-lg border border-current px-4 py-2 text-sm font-semibold">Copy message</button>
