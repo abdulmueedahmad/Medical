@@ -61,7 +61,7 @@ const LocationMap = () => {
                 allowFullScreen
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-                title="Dr.Shrif’s ENT Clinic Location - Multan, Pakistan"
+                title="Dr. Sharif’s ENT Clinic Location - Multan, Pakistan"
               ></iframe>
             </div>
           </div>
@@ -79,7 +79,7 @@ const LocationMap = () => {
 
               <div className="space-y-3">
                 <p className="text-gray-800 font-medium">
-                  Dr.Shrif’s ENT Clinic
+                  Dr. Sharif’s ENT Clinic
                 </p>
                 <p className="text-gray-600">
                   Main Healthcare Facility<br />
