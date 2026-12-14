@@ -26,7 +26,7 @@ const ContactHero = () => {
       info: "drnhm920@gmail.com",
       description: "Response within 2 hours",
       color: "green",
-      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
+      action: "mailto:drnhm920@gmail.com",
       isExternal: true
     },
     {
