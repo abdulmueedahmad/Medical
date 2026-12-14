@@ -13,7 +13,7 @@ const StatsSection = () => {
   };
   const stats = [
     {
-      number: "1,000,000+",
+      number: "500,000+",
       label: "Patients Served",
       description: "Patients served during Dr. Sharif’s professional career, as reported by the clinic",
       icon: (
