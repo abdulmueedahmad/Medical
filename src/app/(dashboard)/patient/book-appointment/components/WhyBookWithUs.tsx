@@ -58,8 +58,8 @@ const WhyBookWithUs = () => {
 
   const stats = [
     {
-      number: "10000+",
-      label: "Happy Patients",
+      number: "ENT",
+      label: "Specialized Care",
       icon: UserGroupIcon
     },
     {
@@ -73,7 +73,7 @@ const WhyBookWithUs = () => {
       icon: ClockIcon
     },
     {
-      number: "15+",
+      number: "16",
       label: "Years Experience",
       icon: ShieldCheckIcon
     }
