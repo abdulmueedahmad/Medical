@@ -98,7 +98,7 @@ async function connectPostgres(){
  const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose='setup' AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
  if(!row)return false;
  if(row.otp_hash!==otpHash){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose='setup'`;return false}
- const changed=await tx`UPDATE public.clinic_staff_credentials SET recovery_email_encrypted=${row.email_encrypted},recovery_verified_at=now() WHERE role=${role} AND password_hash=${expectedHash} AND recovery_verified_at IS NULL RETURNING role`;
+ const changed=await tx`UPDATE public.clinic_staff_credentials SET recovery_email_encrypted=${row.email_encrypted},recovery_verified_at=now() WHERE role=${role} AND password_hash=${expectedHash} RETURNING role`;
  if(!changed.length)return false;
  await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose='setup'`;
  return true;
