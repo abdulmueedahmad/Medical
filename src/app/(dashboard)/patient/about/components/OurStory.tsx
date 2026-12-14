@@ -53,7 +53,7 @@ const OurStory = () => {
               </div>
               <div className="w-px h-12 bg-gray-300"></div>
               <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">15+</div>
+                <div className="text-2xl font-bold text-purple-600">11</div>
                 <div className="text-sm text-gray-600">Specialties</div>
               </div> */}
             </div>
@@ -125,8 +125,7 @@ Expanded services to include comprehensive care for ear, nose, and throat condit
                     <div className="text-sm text-orange-600 font-semibold mb-2">2024 - Present</div>
                     <h3 className="font-bold text-gray-900 mb-2">Leading Healthcare Provider</h3>
                     <p className="text-gray-600 text-sm">
-                      Now serving 15000+ patients annually with comprehensive healthcare services,
-                      emergency care, and preventive health programs across Multan.
+                      The clinic reports serving more than 400,000 patients over the past 11 years, providing ENT healthcare services across Multan.
                     </p>
                   </div>
                 </div>
