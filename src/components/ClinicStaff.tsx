@@ -54,7 +54,7 @@ function RecoveryForm({enroll=false,onBack}:{enroll?:boolean;onBack?:()=>void}){
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy||!available)return;setBusy(true);setMessage('');
   try{
-   if(!challenge){const d=await api(enroll?'staff-recovery-enroll-start':'staff-recovery-start',enroll?{email,currentPassword}:{email,role});setChallenge(d.challengeId);setMessage(enroll?'Enter the verification code sent to your email.':'If this matches the registered recovery email, a verification code has been sent. Check your inbox and spam folder.');}
+   if(!challenge){const d=await api(enroll?'staff-recovery-enroll-start':'staff-recovery-start',enroll?{email,currentPassword}:{email,role});setChallenge(d.challengeId);setMessage(enroll?'Enter the verification code sent to your email.':'If this matches the registered recovery email, a verification code and reset link will be sent. Check your inbox and spam folder.');}
    else{await api(enroll?'staff-recovery-enroll-finish':'staff-recovery-reset',enroll?{challengeId:challenge,code,currentPassword}:{challengeId:challenge,code,role,email,password,confirmPassword});setDone(true);setVerified(enroll);setMessage(enroll?'Recovery email verified. Your current password remains unchanged.':'Password reset successfully. Sign in with your new password.');setCurrentPassword('');setPassword('');setConfirmPassword('');setCode('');}
   }catch(e){setMessage(err(e))}finally{setBusy(false)}
  }
@@ -66,7 +66,7 @@ function RecoveryForm({enroll=false,onBack}:{enroll?:boolean;onBack?:()=>void}){
  {enroll&&<label className="block">Current password<input type="password" autoComplete="current-password" maxLength={128} className={field} value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} required/></label>}
  {challenge&&<><label className="block">6-digit verification code<input className={field} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={e=>setCode(e.target.value)} required/></label>
  {!enroll&&<><label className="block">New password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} className={field} value={password} onChange={e=>setPassword(e.target.value)} required/></label><label className="block">Confirm new password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} className={field} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required/></label></>}</>}
- <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait…':challenge?(enroll?'Verify recovery email':'Reset password'):'Send verification code'}</button>
+ <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait…':challenge?(enroll?'Verify recovery email':'Reset password'):enroll?'Send verification code':'Send reset link and code'}</button>
  {challenge&&<button disabled={busy} type="button" className="text-blue-700 underline text-sm" onClick={()=>{setChallenge('');setCode('');setMessage('');setPassword('');setConfirmPassword('')}}>Start again / request another code</button>}
  </form>:null}
  {message&&<p role="status" className="text-sm">{message}</p>}
@@ -74,13 +74,27 @@ function RecoveryForm({enroll=false,onBack}:{enroll?:boolean;onBack?:()=>void}){
  </section>
 }
 
+function ResetFromEmail({role,challenge,token,onBack}:{role:Role;challenge:string;token:string;onBack:()=>void}){
+ const [password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[busy,setBusy]=useState(false),[done,setDone]=useState(false),[message,setMessage]=useState('');
+ return <section className={panel+' max-w-md mx-auto space-y-4'}><h2 className="text-xl font-bold">Reset {role} password</h2>
+ {!done&&<form className="space-y-4" onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setMessage('');try{await api('staff-recovery-reset',{role,challengeId:challenge,token,password,confirmPassword});setDone(true);setMessage('Password reset successfully. Sign in with your new password.');setPassword('');setConfirmPassword('')}catch(e){setMessage(err(e))}finally{setBusy(false)}}}>
+ <label className="block">New password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={field} value={password} onChange={e=>setPassword(e.target.value)}/></label>
+ <label className="block">Confirm new password<input type="password" autoComplete="new-password" minLength={8} maxLength={128} required className={field} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
+ <button disabled={busy} className={btn+' w-full'}>{busy?'Please wait…':'Reset password'}</button></form>}
+ {message&&<p role="status">{message}</p>}<button type="button" className="text-blue-700 underline" onClick={onBack}>Back to sign in</button></section>
+}
+
 export function StaffLogin(){
  const [forgot,setForgot]=useState(false);
+ const [resetLink,setResetLink]=useState<{role:Role;challenge:string;token:string}|null>(null);
  const [phone,setPhone]=useState(''),[password,setPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState(''),[invitation,setInvitation]=useState(''),[role,setRole]=useState<Role|null>(null),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[showPassword,setShowPassword]=useState(false);
  useEffect(()=>{
   const p=new URLSearchParams(window.location.hash.slice(1));const r=p.get('role'),t=p.get('invite');
+  const challenge=p.get('challenge'),token=p.get('token');
+  if(p.get('reset')==='1'&&(r==='admin'||r==='doctor')&&challenge&&token&&/^[a-f0-9]{64}$/.test(challenge)&&/^[a-f0-9]{64}$/.test(token)){setResetLink({role:r,challenge,token});window.history.replaceState(null,'',window.location.pathname);return;}
   if((r==='admin'||r==='doctor')&&t&&/^[a-f0-9]{64}$/.test(t)){setRole(r);setInvitation(t);window.history.replaceState(null,'',window.location.pathname);}
  },[]);
+ if(resetLink)return <div className="bg-gray-50 py-16 px-5"><ResetFromEmail {...resetLink} onBack={()=>setResetLink(null)}/></div>;
  if(forgot)return <div className="bg-gray-50 py-16 px-5"><RecoveryForm onBack={()=>setForgot(false)}/></div>;
  return <div className="bg-gray-50 py-16 px-5"><form className={panel+' max-w-md mx-auto space-y-4'} onSubmit={async e=>{e.preventDefault();if(busy)return;setBusy(true);setMessage('');try{
   const r=role?await api('staff-invitation-activate',{role,phone,invitation,password,confirmPassword}):await api('login',{phone,password});
