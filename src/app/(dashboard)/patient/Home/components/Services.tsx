@@ -132,6 +132,12 @@ const Services = () => {
           description: "Surgical repair of eardrum and small bones of the middle ear"
         },
         {
+          name: "Mastoid Exploration",
+          priceRange: "Rs. 1,50,000 to 3,00,000",
+          alternativeRange: "",
+          description: "Surgical exploration of the mastoid area behind the ear, when clinically indicated."
+        },
+        {
           name: "Tonsillectomy",
           priceRange: "Rs. 1,00,000 to 2,00,000",
           alternativeRange: "1,20,000 to 2,30,000",
@@ -431,10 +437,10 @@ const Services = () => {
                         </h4>
                         
                         <div className="mb-4">
-                          <p className="text-sm text-slate-600 mb-2">Starting from</p>
+                          <p className="text-sm text-slate-600 mb-2">Estimated cost</p>
                           <div className="space-y-1">
                             <p className="text-indigo-600 font-semibold">{procedure.priceRange}</p>
-                            <p className="text-slate-500 text-sm line-through">{procedure.alternativeRange}</p>
+                            {procedure.alternativeRange && <p className="text-slate-500 text-sm line-through">{procedure.alternativeRange}</p>}
                           </div>
                         </div>
                         
