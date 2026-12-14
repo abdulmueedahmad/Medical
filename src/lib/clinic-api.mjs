@@ -103,6 +103,14 @@ function publicReview(r){return {id:r.id,name:r.name,rating:r.rating,comment:r.c
 function appointment(r,role){const {clinical,patientId,activeKey,dayKey,paymentRefHash,paymentRefEncrypted,gatewayTransactionFingerprint,gatewayOrderId,paymentAccountLast4,...safe}=r;return role==='doctor'?{...safe,patientId,...unseal(clinical),...(paymentRefEncrypted?{paymentReference:unseal(paymentRefEncrypted).reference}:{})}:safe}
 const routineFee=2000;
 const paymentMethods=['jazzcash','easypaisa'];
+// Persistent stop switch is separate from appointment intake; production collection
+// must be explicitly released by the owner. Failure to read safety state blocks payment.
+const paymentStopId='payment-emergency-stop-v1';
+async function paymentCollectionAllowed(db,env=process.env){
+ if(env.CLINIC_PAYMENT_EMERGENCY_STOP==='1')return false;
+ if((env.VERCEL_ENV==='production'||(env.NODE_ENV==='production'&&!env.VERCEL))&&env.CLINIC_PAYMENT_COLLECTION_ENABLED!=='1')return false;
+ return !(await db.get('audit',paymentStopId));
+}
 function paymentConfig(method){
  if(!paymentMethods.includes(method))return null;
  const test=process.env.VERCEL_ENV==='preview'||(!process.env.VERCEL&&process.env.CLINIC_JAZZCASH_TEST_MODE==='1');
@@ -238,6 +246,19 @@ export async function handle(req,action){try{
   });
  }
  // Doctor-only production credential entry; setup does not confer provider approval.
+ if(action==='payment-emergency-stop'&&method==='GET'){
+  await staff(req,db,['doctor','admin']);
+  return reply({paused:!await paymentCollectionAllowed(db)});
+ }
+ if(action==='payment-emergency-stop'&&method==='POST'){
+  const s=await staff(req,db,['doctor']);
+  await rate(db,req,'payment-emergency-stop',5,900,'doctor');
+  if(b.confirm!==true||!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password and confirmation required');
+  await db.queueTransaction(async tx=>{
+   if(!await tx.get('audit',paymentStopId))await tx.insert('audit',{id:paymentStopId,role:s.role,action:'payment_emergency_stop',target:'payment_collection',createdAt:now()});
+  });
+  return reply({paused:true});
+ }
  if(action==='gateway-live-config'&&['GET','POST'].includes(method)){
   const session=await staff(req,db,['doctor']);
   const enabled=liveGatewaySetupEnabled()&&Boolean(db.liveGatewayCredentials);
@@ -251,6 +272,7 @@ export async function handle(req,action){try{
    await audit(db,session.role,'gateway_live_disabled',b.provider);
    return reply({ok:true,state:'disabled'});
   }
+  if(!await paymentCollectionAllowed(db))fail(503,'Payment setup is paused pending security review');
   if(b.action==='verify'){
    const result=await verifyStoredLiveGateway(b.provider,db.liveGatewayCredentials);
    await audit(db,session.role,'gateway_live_verification_attempt',b.provider);
@@ -288,8 +310,8 @@ export async function handle(req,action){try{
   await audit(db,s.role,'safepay_sandbox_session_created','payment-gateway');
   return reply(checkout);
  }
- if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(encryptionKeyValue())&&(config.test||await db.staffPassword?.('doctor')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
- if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:id(),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=record.phone;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment already exists for this phone number today or an earlier request is still active. Please contact the clinic.');throw e}try{const notification=await notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking');await db.update('appointments',record.id,{notification})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
+ if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db)||!await paymentCollectionAllowed(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(encryptionKeyValue())&&(config.test||await db.staffPassword?.('doctor')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
+ if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:id(),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=record.phone;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment already exists for this phone number today or an earlier request is still active. Please contact the clinic.');throw e}try{const notification=await notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking');await db.update('appointments',record.id,{notification})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
  if(action==='payment-submit'&&method==='POST'){
   await rate(db,req,'payment-submit',10,900);
   const appointmentId=text(b.id,80,true);
