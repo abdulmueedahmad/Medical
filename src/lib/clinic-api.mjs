@@ -77,8 +77,8 @@ async function rate(db,req,action,limit,seconds,scope){const ip=scope||(req.head
 // Provider acceptance is not proof of delivery. The dashboard remains the source of truth.
 async function notifyStaff(queueNumber,event='booking'){
  const token=process.env.CLINIC_WHATSAPP_TOKEN,phoneId=process.env.CLINIC_WHATSAPP_PHONE_ID,version=process.env.CLINIC_WHATSAPP_API_VERSION,template=event==='payment_submitted'?process.env.CLINIC_WHATSAPP_PAYMENT_SUBMITTED_TEMPLATE:event==='payment_verified'?process.env.CLINIC_WHATSAPP_PAYMENT_VERIFIED_TEMPLATE:event==='surgery_booking'?(process.env.CLINIC_WHATSAPP_SURGERY_TEMPLATE||process.env.CLINIC_WHATSAPP_TEMPLATE):process.env.CLINIC_WHATSAPP_TEMPLATE;
- const recipients={admin:'923072027492',doctor:'923356372826'};
- if(process.env.VERCEL_ENV!=='production'||process.env.CLINIC_WHATSAPP_ENABLED!=='1'||!token||!/^\d+$/.test(phoneId||'')||!/^v\d+\.\d+$/.test(version||'')||!template)return {admin:'not_configured',doctor:'not_configured'};
+ const recipients=event==='payment_submitted'||event==='payment_verified'?{doctor:'923356372826'}:{admin:'923072027492',doctor:'923356372826'};
+ if(process.env.VERCEL_ENV!=='production'||process.env.CLINIC_WHATSAPP_ENABLED!=='1'||!token||!/^\d+$/.test(phoneId||'')||!/^v\d+\.\d+$/.test(version||'')||!template)return Object.fromEntries(Object.keys(recipients).map(role=>[role,'not_configured']));
  const results=await Promise.all(Object.entries(recipients).map(async ([role,to])=>{
   try{
    const response=await fetch('https://graph.facebook.com/'+version+'/'+phoneId+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to,type:'template',template:{name:template,language:{code:process.env.CLINIC_WHATSAPP_LANGUAGE||'en_US'},components:[{type:'body',parameters:[{type:'text',text:String(queueNumber)}]}]}}),signal:AbortSignal.timeout(5000)});
@@ -351,6 +351,7 @@ export async function handle(req,action){try{
  // In-app notices expose only the signed-in recipient's payment status, never merchant or patient secrets.
  if(action==='payment-notifications'&&method==='GET'){
   const session=await staff(req,db,['doctor','admin']);
+  if(session.role!=='doctor')return reply({notices:[]});
   await rate(db,req,'payment-notifications',60,60);
   const rows=await db.list('payment_notification',{role:session.role},100);
   const notices=rows.filter(r=>r.event==='payment_verified'&&Number.isSafeInteger(r.queueNumber)&&r.queueNumber>0).map(r=>({
