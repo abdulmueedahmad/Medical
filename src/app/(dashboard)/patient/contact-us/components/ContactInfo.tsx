@@ -26,7 +26,7 @@ const ContactInfo = () => {
       title: "Email Address",
       primary: "drnhm920@gmail.com",
       secondary: "Response within 2 hours",
-      action: "https://mail.google.com/mail/?view=cm&fs=1&to=drnhm920@gmail.com",
+      action: "mailto:drnhm920@gmail.com",
       color: "green",
       isExternal: true
     },
