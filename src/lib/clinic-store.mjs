@@ -94,6 +94,15 @@ async function connectPostgres(){
  root.staffRecovery=async role=>{const [r]=await sql`SELECT recovery_email_encrypted,recovery_verified_at FROM public.clinic_staff_credentials WHERE role=${role}`;return r?.recovery_verified_at?r.recovery_email_encrypted:null};
  root.issueStaffChallenge=async({role,purpose,challengeId,emailEncrypted,otpHash})=>{
  const rows=await sql`INSERT INTO public.clinic_staff_challenges(role,purpose,challenge_id,email_encrypted,otp_hash,expires_at) VALUES (${role},${purpose},${challengeId},${emailEncrypted},${otpHash},now()+interval '10 minutes') ON CONFLICT(role,purpose) DO UPDATE SET challenge_id=EXCLUDED.challenge_id,email_encrypted=EXCLUDED.email_encrypted,otp_hash=EXCLUDED.otp_hash,issued_at=now(),expires_at=EXCLUDED.expires_at,attempts=0,consumed=false WHERE clinic_staff_challenges.issued_at<=now()-interval '60 seconds' RETURNING challenge_id`;return rows.length===1};
+ root.enrollStaffRecovery=async({role,challengeId,otpHash,expectedHash})=>sql.begin(async tx=>{
+ const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose='setup' AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
+ if(!row)return false;
+ if(row.otp_hash!==otpHash){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose='setup'`;return false}
+ const changed=await tx`UPDATE public.clinic_staff_credentials SET recovery_email_encrypted=${row.email_encrypted},recovery_verified_at=now() WHERE role=${role} AND password_hash=${expectedHash} AND recovery_verified_at IS NULL RETURNING role`;
+ if(!changed.length)return false;
+ await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose='setup'`;
+ return true;
+ });
  root.finishStaffChallenge=async({role,purpose,challengeId,otpHash,passwordHash})=>sql.begin(async tx=>{
  const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose=${purpose} AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
  if(!row)return false;
