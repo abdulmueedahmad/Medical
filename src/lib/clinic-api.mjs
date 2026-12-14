@@ -203,9 +203,9 @@ async function sendVerifiedStaffAlert(db,role,subject,message,idempotencyKey){
  }catch{console.warn('Clinic staff email outcome unconfirmed',role);return {state:'unconfirmed'}}
 }
 async function notifyStaffBookingEmail(db,record){
- const message='A new appointment request is waiting for review. Queue #'+record.queueNumber+'. Sign in to the secure clinic dashboard to approve, reject or reschedule: https://www.drsharifentclinic.com/staff';
+ const message='A new appointment request is waiting for your review. Please log in to the clinic dashboard to approve, reject or reschedule the appointment.\n\nQueue #'+record.queueNumber+'\n\nOpen Clinic Dashboard: https://www.drsharifentclinic.com/staff';
  const roles=['admin','doctor'];
- const results=await Promise.all(roles.map(role=>sendVerifiedStaffAlert(db,role,'New clinic appointment — review requested',message,'clinic-booking-'+record.id+'-'+role)));
+ const results=await Promise.all(roles.map(role=>sendVerifiedStaffAlert(db,role,'New Appointment Received',message,'clinic-booking-'+record.id+'-'+role)));
  return {states:Object.fromEntries(roles.map((role,i)=>[role,results[i].state])),receipts:Object.fromEntries(roles.map((role,i)=>[role,{...results[i],checkedAt:now()}]))};
 }
 async function notifyPatientDecision(db,appointmentId,to,event){
