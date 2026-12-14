@@ -534,9 +534,9 @@ export async function handle(req,action){try{
   });await audit(db,s.role,'surgery_quote',appointmentId);return reply({ok:true});
  }
  if(action==='appointments'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);const url=new URL(req.url),filter={};const status=url.searchParams.get('status');if(['pending','approved','rejected','completed','cancelled'].includes(status))filter.status=status;const {items:rows,nextOffset}=await page(db,req,'appointments',filter);await audit(db,s.role,'list_appointments','appointments');return reply({appointments:rows.map(r=>appointment(r,s.role)),nextOffset})}
- // Doctor-only removal from the active worklist. Never erase medical, audit or payment history.
+ // Staff removal from the active worklist. Never erase medical, audit or payment history.
  if(action==='appointment-archive'&&method==='POST'){
-  const s=await staff(req,db,['doctor']);const appointmentId=text(b.id,80,true);
+  const s=await staff(req,db,['admin','doctor']);const appointmentId=text(b.id,80,true);
   if(typeof b.restore!=='boolean'||b.confirm!==true)fail(400,'Confirm the archive action');
   await db.queueTransaction(async tx=>{
    const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');
@@ -598,6 +598,35 @@ export async function handle(req,action){try{
   });
   const notification=patientNotice?await notifyPatientDecision(db,appointmentId,patientNotice.to,patientNotice.event):'unconfirmed';
   return reply({ok:true,notification});
+ }
+ // Both staff roles may manage record visibility; only doctors may read clinical details.
+ if(action==='patient-record-directory'&&method==='GET'){
+  const s=await staff(req,db,['admin','doctor']);
+  const {items:rows,nextOffset}=await page(db,req,'patients');
+  await audit(db,s.role,'list_patient_record_directory','patients');
+  return reply({patients:rows.map(r=>{const d=unseal(r.details);return {id:r.id,name:d.name,phone:d.phone,archivedAt:r.archivedAt||null}}),nextOffset});
+ }
+ if(action==='visit-record-directory'&&method==='GET'){
+  const s=await staff(req,db,['admin','doctor']);const patientId=text(new URL(req.url).searchParams.get('patientId'),80,true);
+  if(!await db.get('patients',patientId))fail(404,'Patient not found');
+  const {items:rows,nextOffset}=await page(db,req,'records',{patientId});
+  await audit(db,s.role,'list_visit_record_directory',patientId);
+  return reply({records:rows.map(r=>({id:r.id,createdAt:r.createdAt,archivedAt:r.archivedAt||null})),nextOffset});
+ }
+ if(action==='patient-record-archive'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']);const patientId=text(b.patientId,80,true);
+  if(typeof b.restore!=='boolean'||b.confirm!==true||!['patient','visit'].includes(b.kind))fail(400,'Confirm the record action');
+  await db.queueTransaction(async tx=>{
+   const patient=await tx.get('patients',patientId);if(!patient)fail(404,'Patient not found');
+   const kind=b.kind==='patient'?'patients':'records',recordId=b.kind==='patient'?patientId:text(b.id,80,true);
+   const row=kind==='patients'?patient:await tx.get(kind,recordId);
+   if(!row||(kind==='records'&&row.patientId!==patientId))fail(404,'Record not found');
+   if((row.archivedAt||null)!==(b.expectedArchivedAt||null)||Boolean(row.archivedAt)===!b.restore)fail(409,'Record changed, refresh first');
+   const changedAt=now();
+   if(!await tx.update(kind,recordId,{archivedAt:b.restore?null:changedAt,archiveChangedAt:changedAt}))fail(409,'Record changed, refresh first');
+   await audit(tx,s.role,(b.restore?'restore_':'archive_')+(kind==='patients'?'patient_history':'clinical_visit'),recordId);
+  });
+  return reply({ok:true});
  }
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
