@@ -182,12 +182,6 @@ const MedicalConsultationPage = () => {
             {specialties.map((specialty) => (
               <div key={specialty.id} className="bg-gradient-to-br from-blue-50 to-indigo-100 rounded-xl p-4 text-center hover:shadow-lg transition-shadow">
                 <span className="font-medium text-gray-900">{specialty.name}</span>
-                {specialty.id === "mastoid-exploration" && (
-                  <div className="mt-2 text-sm text-gray-700">
-                    <span className="block">Estimated procedure cost</span>
-                    <span className="block font-semibold">PKR {specialty.minPrice.toLocaleString("en-PK")} – {specialty.maxPrice.toLocaleString("en-PK")}</span>
-                  </div>
-                )}
               </div>
             ))}
           </div>
