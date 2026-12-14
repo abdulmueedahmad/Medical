@@ -9,29 +9,29 @@
   --font-mono: var(--font-geist-mono);
 }
 @theme {
-  --color-blue-50: #edf6fa;
+  --color-blue-50: #edf7f7;
   --color-blue-100: #d9ebf3;
   --color-blue-200: #bad9e7;
   --color-blue-300: #91c0d4;
   --color-blue-400: #649db9;
   --color-blue-500: #32799e;
-  --color-blue-600: #145c7e;
-  --color-blue-700: #104d6c;
-  --color-blue-800: #123d59;
-  --color-blue-900: #102e46;
+  --color-blue-600: #176b83;
+  --color-blue-700: #11566d;
+  --color-blue-800: #12465b;
+  --color-blue-900: #102f43;
   --color-teal-50: #edf8f5;
   --color-teal-100: #d3eee8;
   --color-teal-200: #a5dcd0;
   --color-teal-500: #258b80;
-  --color-teal-600: #08736d;
+  --color-teal-600: #087d72;
   --color-teal-700: #075d58;
   --color-green-50: #edf8f3;
   --color-green-100: #d7efe4;
   --color-green-200: #b5dfce;
   --color-green-400: #4ba892;
   --color-green-500: #28896e;
-  --color-green-600: #08745d;
-  --color-green-700: #09614f;
+  --color-green-600: #087b68;
+  --color-green-700: #086454;
   --color-green-800: #124f42;
   --color-emerald-500: #168a79;
   --color-emerald-600: #096e63;
@@ -39,7 +39,7 @@
   --color-cyan-100: #d7edf0;
   --color-cyan-500: #23859a;
   --color-cyan-600: #126d80;
-  --color-gray-50: #f5f8fa;
+  --color-gray-50: #f4f8f8;
   --color-gray-100: #eaf0f4;
   --color-gray-200: #dce5eb;
   --color-gray-300: #c4d2dc;
@@ -72,7 +72,7 @@ p, h1, h2, h3, h4, label, a, button { overflow-wrap: anywhere; }
 }
 
 /* Native selection controls must remain visible and usable inside flex labels on mobile. */
-input[type="checkbox"],input[type="radio"] { appearance:auto; -webkit-appearance:auto; width:24px; height:24px; min-width:24px; min-height:24px; flex-shrink:0; accent-color:#09614f; }
+input[type="checkbox"],input[type="radio"] { appearance:auto; -webkit-appearance:auto; width:24px; height:24px; min-width:24px; min-height:24px; flex-shrink:0; accent-color:#086454; }
 /* Preserve intentionally visually-hidden radio controls used by custom choice cards. */
 input.sr-only[type="radio"],input.sr-only[type="checkbox"] { width:1px; height:1px; min-width:0; min-height:0; }
 
@@ -81,11 +81,18 @@ input.sr-only[type="radio"],input.sr-only[type="checkbox"] { width:1px; height:1
   body { line-height: 1.65; }
   h1, h2, h3 { letter-spacing: -.025em; text-wrap: balance; }
   input, select, textarea, button { font-family: inherit; }
-  ::selection { background: #d3eee8; color: #102e46; }
+  ::selection { background: #d3eee8; color: #102f43; }
 }
 @layer components {
-  .clinic-site-header { box-shadow: 0 4px 24px #102e4610; }
+  .clinic-site-header { box-shadow: 0 4px 24px #102f4310; }
   .clinic-mobile-menu { overscroll-behavior: contain; }
-  .clinic-email-field { border: 1px solid #c4d2dc; border-radius: .85rem; background: #f5f8fa; padding: .8rem 1rem; width: 100%; }
-  .clinic-email-field:focus { border-color: #08736d; background: white; }
+  .clinic-email-field { border: 1px solid #c4d2dc; border-radius: .85rem; background: #f4f8f8; padding: .8rem 1rem; width: 100%; }
+  .clinic-email-field:focus { border-color: #087d72; background: white; }
+}
+
+/* Visual-only refinements; no changes to application behavior. */
+@layer components {
+ main .shadow-lg { box-shadow: 0 12px 30px rgb(16 47 67 / .11); }
+ main .shadow-xl { box-shadow: 0 18px 40px rgb(16 47 67 / .13); }
+ main .shadow-2xl { box-shadow: 0 24px 54px rgb(16 47 67 / .15); }
 }
