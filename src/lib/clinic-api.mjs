@@ -5,7 +5,7 @@ import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gatewa
 import {liveGatewaySetupEnabled} from './clinic-gateway-live-credentials.mjs';
 import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
-import {createHash,createHmac,randomBytes,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomInt,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
 import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
@@ -155,19 +155,28 @@ export function clinicOriginAllowed(req,env=process.env){
 }
 
 
-// Staff-only password recovery; fail closed until an approved Verify service is configured.
-// A dedicated Verify service must be used exclusively for clinic password recovery.
+// Email recovery uses a verified address, never an arbitrary reset destination.
 function recoveryConfig(env=process.env){
- const account=env.CLINIC_RECOVERY_TWILIO_ACCOUNT_SID,secret=env.CLINIC_RECOVERY_TWILIO_AUTH_TOKEN,service=env.CLINIC_RECOVERY_TWILIO_SERVICE_SID;
- if(env.CLINIC_STAFF_RECOVERY_ENABLED!=='1'||!/^AC[a-f0-9]{32}$/i.test(account||'')||!secret||!/^VA[a-f0-9]{32}$/i.test(service||''))return null;
- return {account,secret,service};
+ const host=env.CLINIC_SMTP_HOST,port=Number(env.CLINIC_SMTP_PORT),user=env.CLINIC_SMTP_USER,pass=env.CLINIC_SMTP_PASSWORD,from=env.CLINIC_SMTP_FROM;
+ if(env.CLINIC_STAFF_RECOVERY_ENABLED!=='1'||!host||![465,587].includes(port)||!user||!pass||!from)return null;
+ return {host,port,user,pass,from};
 }
-export async function staffRecoveryVerify(cfg,operation,fields,fetcher=fetch){
- const url='https://verify.twilio.com/v2/Services/'+cfg.service+'/'+(operation==='start'?'Verifications':'VerificationCheck');
- let response;
- try{response=await fetcher(url,{method:'POST',headers:{Authorization:'Basic '+Buffer.from(cfg.account+':'+cfg.secret).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(fields),signal:AbortSignal.timeout(8000)});}catch{fail(503,'Verification service temporarily unavailable');}
- if(!response.ok){if(operation==='check'&&[400,404].includes(response.status))return null;if(response.status===429)fail(429,'Too many requests; try again later');fail(503,'Verification service temporarily unavailable');}
- try{return await response.json()}catch{fail(503,'Verification service temporarily unavailable')}
+const recoveryAddress=v=>{const a=email(v).toLowerCase();if(!a)fail(400,'Enter a valid email address');return a};
+const recoveryOtpHash=(role,purpose,challengeId,code,current)=>createHmac('sha256',key()).update(JSON.stringify(['staff-email-recovery-v1',role,purpose,challengeId,code,current])).digest('hex');
+async function sendRecoveryCode(cfg,to,code){
+ try{
+ const {default:nodemailer}=await import('nodemailer');
+ const transport=nodemailer.createTransport({host:cfg.host,port:cfg.port,secure:cfg.port===465,requireTLS:true,auth:{user:cfg.user,pass:cfg.pass},connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
+ const result=await transport.sendMail({from:cfg.from,to,subject:'Clinic staff verification code',text:'Your clinic staff verification code is '+code+'. It expires in 10 minutes. Do not share it. If you did not request this code, ignore this email.'});
+ if(!result.accepted?.length)throw Error('Not accepted');
+ }catch{fail(503,'Email verification temporarily unavailable. Try again later.')}
+}
+async function issueRecoveryEmail(db,cfg,role,purpose,to,current,encrypted){
+ const challengeId=randomBytes(32).toString('hex'),code=String(randomInt(0,1000000)).padStart(6,'0');
+ const ok=await db.issueStaffChallenge({role,purpose,challengeId,emailEncrypted:encrypted,otpHash:recoveryOtpHash(role,purpose,challengeId,code,current)});
+ if(!ok)fail(429,'Wait at least 60 seconds before requesting another code');
+ await sendRecoveryCode(cfg,to,code);
+ return challengeId;
 }
 
 export async function handle(req,action){try{
@@ -177,40 +186,64 @@ export async function handle(req,action){try{
 
 
 
+
  if(action==='staff-recovery-status'&&method==='GET'){
-  return reply({available:Boolean(recoveryConfig()&&db.staffPassword&&db.resetStaffPasswordByPhone)});
+  return reply({available:Boolean(recoveryConfig()&&db.staffRecovery&&db.enrollStaffRecovery)});
+ }
+ if(action==='staff-recovery-enrollment-status'&&method==='GET'){
+  const s=await staff(req,db,['admin','doctor']);
+  return reply({available:Boolean(recoveryConfig()&&db.enrollStaffRecovery),verified:Boolean(db.staffRecovery&&await db.staffRecovery(s.role))});
+ }
+ if(action==='staff-recovery-enroll-start'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']),cfg=recoveryConfig();
+  if(!cfg||!db.enrollStaffRecovery)fail(503,'Email recovery is not configured');
+  await rate(db,req,'recovery-enroll-ip',5,900);await rate(db,req,'recovery-enroll-role',3,900,s.role);
+  const current=await db.staffPassword(s.role);
+  if(!passwordOK(b.currentPassword,current))fail(403,'Current password required');
+  if(await db.staffRecovery(s.role))fail(409,'Recovery email is already verified. Contact the clinic owner for changes.');
+  const to=recoveryAddress(b.email);
+  const challengeId=await issueRecoveryEmail(db,cfg,s.role,'setup',to,current,seal({email:to}));
+  return reply({challengeId});
+ }
+ if(action==='staff-recovery-enroll-finish'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']);
+  if(!recoveryConfig()||!db.enrollStaffRecovery)fail(503,'Email recovery is not configured');
+  await rate(db,req,'recovery-enroll-finish-ip',10,900);await rate(db,req,'recovery-enroll-finish-role',5,900,s.role);
+  const current=await db.staffPassword(s.role);
+  if(!passwordOK(b.currentPassword,current))fail(403,'Current password required');
+  if(typeof b.challengeId!=='string'||! /^[a-f0-9]{64}$/.test(b.challengeId)||typeof b.code!=='string'||! /^\d{6}$/.test(b.code))fail(400,'Invalid or expired code');
+  const ok=await db.enrollStaffRecovery({role:s.role,challengeId:b.challengeId,otpHash:recoveryOtpHash(s.role,'setup',b.challengeId,b.code,current),expectedHash:current});
+  if(!ok)fail(400,'Invalid or expired code');
+  try{await audit(db,s.role,'staff_recovery_email_verified','staff')}catch{console.error('Recovery audit unavailable')}
+  return reply({ok:true});
  }
  if(action==='staff-recovery-start'&&method==='POST'){
-  const cfg=recoveryConfig();if(!cfg||!db.staffPassword||!db.resetStaffPasswordByPhone)fail(503,'Password recovery is not configured. Contact the clinic owner.');
+  const cfg=recoveryConfig();if(!cfg||!db.staffRecovery||!db.finishStaffChallenge)fail(503,'Email recovery is not configured. Contact the clinic owner.');
   key();await rate(db,req,'staff-recovery-start',5,900);
-  let to;try{to=phone(b.phone)}catch{fail(400,'Enter a valid mobile number')}
-  const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
-  const fake=()=>reply({verificationId:'VE'+randomBytes(16).toString('hex'),proof:Date.now()+600000+'.'+randomBytes(24).toString('hex')+'.'+randomBytes(32).toString('hex')});
-  if(!role)return fake();
+  const to=recoveryAddress(b.email),role=b.role;
+  if(!['admin','doctor'].includes(role))fail(400,'Select staff role');
+  const fake=()=>reply({challengeId:randomBytes(32).toString('hex')});
+  const encrypted=await db.staffRecovery(role),current=await db.staffPassword(role);
+  if(!encrypted||!current||unseal(encrypted).email!==to)return fake();
   await rate(db,req,'staff-recovery-account-start',3,900,role);
-  const current=await db.staffPassword(role);if(!current)return fake();
-  const v=await staffRecoveryVerify(cfg,'start',{To:to,Channel:'sms'});
-  if(v?.status!=='pending'||v.to!==to||!/^VE[a-f0-9]{32}$/i.test(v.sid||''))fail(503,'Verification service temporarily unavailable');
-  return reply({verificationId:v.sid,proof:issuePhoneProof(role,'reset','verify:'+v.sid,to,current)});
+  const challengeId=await issueRecoveryEmail(db,cfg,role,'reset',to,current,encrypted);
+  return reply({challengeId});
  }
  if(action==='staff-recovery-reset'&&method==='POST'){
-  const cfg=recoveryConfig();if(!cfg||!db.staffPassword||!db.resetStaffPasswordByPhone)fail(503,'Password recovery is not configured. Contact the clinic owner.');
+  if(!recoveryConfig()||!db.staffRecovery||!db.finishStaffChallenge)fail(503,'Email recovery is not configured');
   key();await rate(db,req,'staff-recovery-reset',10,900);
-  let to;try{to=phone(b.phone)}catch{fail(400,'Invalid or expired verification')}
-  const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
-  if(!role||!/^VE[a-f0-9]{32}$/i.test(b.verificationId||'')||typeof b.code!=='string'||!/^\d{4,10}$/.test(b.code))fail(400,'Invalid or expired verification');
+  const role=b.role,to=recoveryAddress(b.email);
+  if(!['admin','doctor'].includes(role)||typeof b.challengeId!=='string'||! /^[a-f0-9]{64}$/.test(b.challengeId)||typeof b.code!=='string'||! /^\d{6}$/.test(b.code))fail(400,'Invalid or expired code');
   await rate(db,req,'staff-recovery-account-reset',5,900,role);
-  const current=await db.staffPassword(role);
-  if(!current||!validPhoneProof(b.proof,role,'reset','verify:'+b.verificationId,to,current))fail(400,'Invalid or expired verification');
-  if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password')||passwordOK(b.password,current))fail(400,'Choose and confirm a new unique password of at least 8 characters');
-  const v=await staffRecoveryVerify(cfg,'check',{VerificationSid:b.verificationId,Code:b.code});
-  if(v?.status!=='approved'||v.to!==to||v.sid!==b.verificationId)fail(400,'Invalid or expired verification');
+  const encrypted=await db.staffRecovery(role),current=await db.staffPassword(role);
+  if(!encrypted||!current||unseal(encrypted).email!==to)fail(400,'Invalid or expired code');
+  if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase().includes('password')||passwordOK(b.password,current))fail(400,'Choose and confirm a new unique password of at least 8 characters');
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
-  if(!await db.resetStaffPasswordByPhone(role,current,encoded))fail(409,'Password changed. Start recovery again.');
-  try{await audit(db,role,'staff_password_reset','staff')}catch{console.error('Staff password reset audit unavailable')}
+  const ok=await db.finishStaffChallenge({role,purpose:'reset',challengeId:b.challengeId,otpHash:recoveryOtpHash(role,'reset',b.challengeId,b.code,current),passwordHash:encoded,expectedHash:current});
+  if(!ok)fail(400,'Invalid or expired code');
+  try{await audit(db,role,'staff_password_reset','staff')}catch{console.error('Staff recovery audit unavailable')}
   return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)});
  }
-
  if(action==='staff-invitation-activate'&&method==='POST'){
   await rate(db,req,'staff-invite',8,900);
   const role=b.role,to=requireStaffPhone(role,b.phone);
