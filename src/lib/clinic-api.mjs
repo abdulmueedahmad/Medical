@@ -496,7 +496,51 @@ export async function handle(req,action){try{
   });
   return reply({ok:true});
  }
- if(action==='approve'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);const appointmentId=text(b.id,80,true);await db.queueTransaction(async tx=>{const row=await tx.get('appointments',appointmentId);if(!row)fail(404,'Appointment not found');if(!['pending','approved'].includes(row.status))fail(409,'Appointment closed');if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');const status=b.status;if(!['approved','rejected','cancelled'].includes(status))fail(400,'Invalid status');let changes={status,updatedAt:now()};if(status==='approved'){if(row.status==='pending'){const [first]=await tx.list('appointments',{status:'pending'},1);if(first?.id!==row.id)fail(409,'Approve the earliest pending queue number first.')}const day=date(b.date,true),time=text(b.time,5,true);if(day<today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||new Date(`${day}T${time}:00+05:00`).getTime()<=Date.now())fail(400,'Select a future date and time (Pakistan time)');changes={...changes,scheduledDate:day,scheduledTime:time,slot:day+'T'+time};for(let offset=0;;offset+=250){const approved=await tx.list('appointments',{status:'approved'},250,offset);if(approved.some(a=>a.id!==row.id&&((a.queueNumber<row.queueNumber&&a.slot>=changes.slot)||(a.queueNumber>row.queueNumber&&a.slot<=changes.slot))))fail(409,'Select a time that preserves the first-come, first-served queue order.');if(approved.length<250)break}}else{changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null}try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}});await audit(db,s.role,b.status,appointmentId);return reply({ok:true})}
+ if(action==='approve'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']),appointmentId=text(b.id,80,true);
+  const decision=b.status;
+  if(!['approved','rejected','cancelled','postponed'].includes(decision))fail(400,'Invalid status');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row)fail(404,'Appointment not found');
+   if(row.archivedAt||!['pending','approved'].includes(row.status))fail(409,'Appointment closed');
+   if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');
+   if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');
+   const changedAt=now(),status=decision==='postponed'?'approved':decision;
+   let changes={status,appointmentDecision:decision,updatedAt:changedAt};
+   if(status==='approved'){
+    if(decision==='approved'&&row.status==='pending'){
+     const [first]=await tx.list('appointments',{status:'pending'},1);
+     if(first?.id!==row.id)fail(409,'Approve the earliest pending queue number first.');
+    }
+    const day=date(b.date,true),time=text(b.time,5,true);
+    if(day<today()||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||new Date(`${day}T${time}:00+05:00`).getTime()<=Date.now())fail(400,'Select a future date and time (Pakistan time)');
+    const slot=day+'T'+time;
+    if(decision==='postponed'&&((row.slot&&slot<=row.slot)||(!row.slot&&row.preferredDate&&day<row.preferredDate)))fail(400,'Select a later appointment date or time');
+    changes={...changes,scheduledDate:day,scheduledTime:time,slot};
+    for(let offset=0;;offset+=250){
+     const approved=await tx.list('appointments',{status:'approved'},250,offset);
+     if(approved.some(a=>a.id!==row.id&&a.slot===slot))fail(409,'That time slot is already booked');
+     if(decision==='approved'&&approved.some(a=>a.id!==row.id&&a.appointmentDecision!=='postponed'&&((a.queueNumber<row.queueNumber&&a.slot>=slot)||(a.queueNumber>row.queueNumber&&a.slot<=slot))))fail(409,'Select a time that preserves the first-come, first-served queue order.');
+     if(approved.length<250)break;
+    }
+   }else{changes.slot='';changes.scheduledDate='';changes.scheduledTime='';changes.activeKey=null}
+   // Booking data is self-reported. Never merge distinct people by shared phone or email.
+   // Retain an existing linked patient, otherwise create one intake profile for this booking.
+   if(!row.patientId){
+    const clinical=unseal(row.clinical);
+    const patientId=id();
+    await tx.insert('patients',{id:patientId,createdAt:changedAt,details:seal({name:[row.firstName,row.lastName].filter(Boolean).join(' '),phone:row.phone,email:row.email||'',address:clinical.address||'',city:clinical.city||'',dob:'',notes:'',intakeSource:'online_booking',identityVerified:false})});
+    changes.patientId=patientId;
+    await audit(tx,s.role,'create_patient_from_booking',patientId);
+   }
+   const event={decision,role:s.role,at:changedAt,previousStatus:row.status,previousDecision:row.appointmentDecision||row.status,previousDate:row.scheduledDate||row.preferredDate||'',previousTime:row.scheduledTime||row.preferredTime||'',date:changes.scheduledDate||'',time:changes.scheduledTime||''};
+   changes.decisionHistory=[...(Array.isArray(row.decisionHistory)?row.decisionHistory:[]),event];
+   try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}
+   await audit(tx,s.role,decision,appointmentId);
+  });
+  return reply({ok:true});
+ }
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
  if(action==='link'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.appointmentId,80,true),p=text(b.patientId,80,true);if(!await db.get('patients',p)||!await db.get('appointments',a))fail(404,'Patient or appointment not found');const row=await db.get('appointments',a);if(row.patientId&&row.patientId!==p)fail(409,'Already linked to a different patient');if(!await db.update('appointments',a,{patientId:p},{patientId:row.patientId||''}))fail(404,'Appointment not found');await audit(db,s.role,'link_patient',a);return reply({ok:true})}
