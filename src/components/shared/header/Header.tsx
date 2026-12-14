@@ -35,7 +35,7 @@ const Header = () => {
   ];
 
   return (
-    <header className="bg-white shadow-md sticky top-0 z-50">
+    <header className="clinic-site-header bg-white sticky top-0 z-50">
       {/* Top contact bar */}
       <div className="bg-gradient-to-r from-green-600 to-emerald-600">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -78,7 +78,7 @@ const Header = () => {
             <div className="flex items-center">
               <a href="/" className="flex items-center space-x-3 group">
                 <div className="relative transform transition-transform duration-300 group-hover:scale-105">
-                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden shadow-lg">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden shadow-sm">
                     <Image
                       src="/assets/logo.jpg"
                       alt="Medical Clinic Logo"
@@ -95,7 +95,7 @@ const Header = () => {
             </div>
 
             {/* Desktop Navigation */}
-            <nav className="hidden xl:flex items-center gap-1">
+            <nav className="hidden xl:flex items-center gap-1 text-sm">
               {navigationItems.map((item) => (
                 <div key={item.name} className="relative">
                   {item.hasDropdown ? (
@@ -163,8 +163,8 @@ const Header = () => {
 
       {/* Mobile Navigation Menu */}
       {isClient && isMobileMenuOpen && (
-        <div className="xl:hidden max-h-[calc(100dvh-7rem)] overflow-y-auto bg-white border-b border-gray-200 shadow-lg">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-2">
+        <div className="clinic-mobile-menu xl:hidden max-h-[calc(100dvh-7rem)] overflow-y-auto bg-white border-b border-gray-200 shadow-lg">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-1">
             {navigationItems.map((item) => (
               <div key={item.name}>
                 {item.hasDropdown ? (
@@ -202,6 +202,7 @@ const Header = () => {
                 ) : (
                   <a
                     href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
                     className="block px-4 py-3 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
                   >
                     {item.name}
