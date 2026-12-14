@@ -157,25 +157,41 @@ export function clinicOriginAllowed(req,env=process.env){
 
 // Email recovery uses a verified address, never an arbitrary reset destination.
 function recoveryConfig(env=process.env){
- const host=env.CLINIC_SMTP_HOST,port=Number(env.CLINIC_SMTP_PORT),user=env.CLINIC_SMTP_USER,pass=env.CLINIC_SMTP_PASSWORD,from=env.CLINIC_SMTP_FROM;
- if(env.CLINIC_STAFF_RECOVERY_ENABLED!=='1'||!host||![465,587].includes(port)||!user||!pass||!from)return null;
- return {host,port,user,pass,from};
+ if(env.CLINIC_STAFF_RECOVERY_ENABLED!=='1')return null;
+ const origin=env.CLINIC_ORIGIN;
+ try{const u=new URL(origin);if(u.protocol!=='https:'||u.origin!==origin||u.username||u.password)return null;}catch{return null}
+ const apiKey=env.CLINIC_RESEND_API_KEY||env.RESEND_API_KEY,from=env.CLINIC_RESEND_FROM;
+ if(apiKey&&from)return {provider:'resend',apiKey,from,origin};
+ const host=env.CLINIC_SMTP_HOST,port=Number(env.CLINIC_SMTP_PORT),user=env.CLINIC_SMTP_USER,pass=env.CLINIC_SMTP_PASSWORD,smtpFrom=env.CLINIC_SMTP_FROM;
+ if(!host||![465,587].includes(port)||!user||!pass||!smtpFrom)return null;
+ return {provider:'smtp',host,port,user,pass,from:smtpFrom,origin};
 }
 const recoveryAddress=v=>{const a=email(v).toLowerCase();if(!a)fail(400,'Enter a valid email address');return a};
 const recoveryOtpHash=(role,purpose,challengeId,code,current)=>createHmac('sha256',key()).update(JSON.stringify(['staff-email-recovery-v1',role,purpose,challengeId,code,current])).digest('hex');
-async function sendRecoveryCode(cfg,to,code){
+async function sendRecoveryCode(cfg,to,code,link){
+ const subject=link?'Reset your clinic staff password':'Clinic staff verification code';
+ const message='Your clinic staff verification code is '+code+'.'+(link?'\n\nReset password: '+link:'')+'\n\nExpires in 10 minutes. Do not share this code or link. If you did not request this, ignore this email.';
  try{
+ if(cfg.provider==='resend'){
+ const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+cfg.apiKey,'Content-Type':'application/json'},body:JSON.stringify({from:cfg.from,to:[to],subject,text:message}),signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw Error('Email rejected');
+ const result=await response.json();if(!result.id)throw Error('Email unconfirmed');
+ }else{
  const {default:nodemailer}=await import('nodemailer');
  const transport=nodemailer.createTransport({host:cfg.host,port:cfg.port,secure:cfg.port===465,requireTLS:true,auth:{user:cfg.user,pass:cfg.pass},connectionTimeout:8000,greetingTimeout:8000,socketTimeout:12000});
- const result=await transport.sendMail({from:cfg.from,to,subject:'Clinic staff verification code',text:'Your clinic staff verification code is '+code+'. It expires in 10 minutes. Do not share it. If you did not request this code, ignore this email.'});
+ const result=await transport.sendMail({from:cfg.from,to,subject,text:message});
  if(!result.accepted?.length)throw Error('Not accepted');
+ }
  }catch{fail(503,'Email verification temporarily unavailable. Try again later.')}
 }
 async function issueRecoveryEmail(db,cfg,role,purpose,to,current,encrypted){
  const challengeId=randomBytes(32).toString('hex'),code=String(randomInt(0,1000000)).padStart(6,'0');
- const ok=await db.issueStaffChallenge({role,purpose,challengeId,emailEncrypted:encrypted,otpHash:recoveryOtpHash(role,purpose,challengeId,code,current)});
+ const token=purpose==='reset'?randomBytes(32).toString('hex'):null;
+ const otpHash=recoveryOtpHash(role,purpose,challengeId,code,current)+(token?'.'+recoveryOtpHash(role,purpose,challengeId,token,current):'');
+ const ok=await db.issueStaffChallenge({role,purpose,challengeId,emailEncrypted:encrypted,otpHash});
  if(!ok)fail(429,'Wait at least 60 seconds before requesting another code');
- await sendRecoveryCode(cfg,to,code);
+ const link=token?cfg.origin+'/staff#'+new URLSearchParams({reset:'1',role,challenge:challengeId,token}).toString():null;
+ await sendRecoveryCode(cfg,to,code,link);
  return challengeId;
 }
 
@@ -232,14 +248,16 @@ export async function handle(req,action){try{
  if(action==='staff-recovery-reset'&&method==='POST'){
   if(!recoveryConfig()||!db.staffRecovery||!db.finishStaffChallenge)fail(503,'Email recovery is not configured');
   key();await rate(db,req,'staff-recovery-reset',10,900);
-  const role=b.role,to=recoveryAddress(b.email);
-  if(!['admin','doctor'].includes(role)||typeof b.challengeId!=='string'||! /^[a-f0-9]{64}$/.test(b.challengeId)||typeof b.code!=='string'||! /^\d{6}$/.test(b.code))fail(400,'Invalid or expired code');
+  const role=b.role,linkMode=typeof b.token==='string'&&/^[a-f0-9]{64}$/.test(b.token);
+  const proof=linkMode?b.token:b.code;
+  if(!['admin','doctor'].includes(role)||typeof b.challengeId!=='string'||! /^[a-f0-9]{64}$/.test(b.challengeId)||(!linkMode&&(typeof proof!=='string'||! /^\d{6}$/.test(proof))))fail(400,'Invalid or expired code or link');
+  const to=linkMode?null:recoveryAddress(b.email);
   await rate(db,req,'staff-recovery-account-reset',5,900,role);
   const encrypted=await db.staffRecovery(role),current=await db.staffPassword(role);
-  if(!encrypted||!current||unseal(encrypted).email!==to)fail(400,'Invalid or expired code');
+  if(!encrypted||!current||(!linkMode&&unseal(encrypted).email!==to))fail(400,'Invalid or expired code or link');
   if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.toLowerCase().includes('password')||passwordOK(b.password,current))fail(400,'Choose and confirm a new unique password of at least 8 characters');
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
-  const ok=await db.finishStaffChallenge({role,purpose:'reset',challengeId:b.challengeId,otpHash:recoveryOtpHash(role,'reset',b.challengeId,b.code,current),passwordHash:encoded,expectedHash:current});
+  const ok=await db.finishStaffChallenge({role,purpose:'reset',challengeId:b.challengeId,otpHash:recoveryOtpHash(role,'reset',b.challengeId,proof,current),passwordHash:encoded,expectedHash:current});
   if(!ok)fail(400,'Invalid or expired code');
   try{await audit(db,role,'staff_password_reset','staff')}catch{console.error('Staff recovery audit unavailable')}
   return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)});
