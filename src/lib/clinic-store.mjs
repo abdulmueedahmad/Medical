@@ -103,14 +103,14 @@ async function connectPostgres(){
  await tx`UPDATE public.clinic_staff_challenges SET consumed=true WHERE role=${role} AND purpose='setup'`;
  return true;
  });
- root.finishStaffChallenge=async({role,purpose,challengeId,otpHash,passwordHash})=>sql.begin(async tx=>{
+ root.finishStaffChallenge=async({role,purpose,challengeId,otpHash,passwordHash,expectedHash})=>sql.begin(async tx=>{
  const [row]=await tx`SELECT * FROM public.clinic_staff_challenges WHERE role=${role} AND purpose=${purpose} AND challenge_id=${challengeId} AND NOT consumed AND attempts<5 AND expires_at>now() FOR UPDATE`;
  if(!row)return false;
  if(row.otp_hash!==otpHash){await tx`UPDATE public.clinic_staff_challenges SET attempts=attempts+1 WHERE role=${role} AND purpose=${purpose}`;return false}
  if(purpose==='setup'){
  const created=await tx`INSERT INTO public.clinic_staff_credentials(role,password_hash,recovery_email_encrypted,recovery_verified_at) VALUES (${role},${passwordHash},${row.email_encrypted},now()) ON CONFLICT(role) DO NOTHING RETURNING role`;if(!created.length)return false;
  }else{
- const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND recovery_verified_at IS NOT NULL AND recovery_email_encrypted=${row.email_encrypted} RETURNING role`;if(!changed.length)return false;
+ const changed=await tx`UPDATE public.clinic_staff_credentials SET password_hash=${passwordHash} WHERE role=${role} AND password_hash=${expectedHash} AND recovery_verified_at IS NOT NULL AND recovery_email_encrypted=${row.email_encrypted} RETURNING role`;if(!changed.length)return false;
  await tx`DELETE FROM public.clinic_items WHERE kind='sessions' AND doc->>'role'=${role}`;
  // Password recovery invalidates offline device authorization as well as online sessions.
  // Older installations may not have the optional offline registry provisioned yet.
