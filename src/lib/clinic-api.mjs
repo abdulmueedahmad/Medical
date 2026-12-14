@@ -184,6 +184,32 @@ async function sendRecoveryCode(cfg,to,code,link){
  }
  }catch{fail(503,'Email verification temporarily unavailable. Try again later.')}
 }
+// Notify only the contact address supplied on the booking; never include clinical details.
+async function notifyPatientDecision(db,appointmentId,to,event){
+ let state='not_configured',providerId;
+ const env=process.env;
+ const apiKey=env.CLINIC_RESEND_API_KEY||env.RESEND_API_KEY||(env.CLINIC_SMTP_HOST==='smtp.resend.com'&&env.CLINIC_SMTP_USER==='resend'?env.CLINIC_SMTP_PASSWORD:'');
+ const from=env.CLINIC_RESEND_FROM||env.CLINIC_SMTP_FROM;
+ if(!to)state='no_email';
+ else if(env.VERCEL_ENV==='production'&&apiKey&&from){
+  const labels={approved:'approved',rejected:'not approved',postponed:'rescheduled',cancelled:'cancelled'};
+  const message='Your clinic appointment request has been '+labels[event.decision]+'.'+(event.date?'\nAppointment date: '+event.date+' at '+event.time+' (Pakistan time).':'')+'\nIf you have questions, please contact the clinic.\nPlease do not reply with personal or medical information.';
+  try{
+   const res=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+apiKey,'Content-Type':'application/json','Idempotency-Key':'clinic-decision-'+event.id},body:JSON.stringify({from,to:[to],subject:'Clinic appointment update',text:message}),signal:AbortSignal.timeout(12000)});
+   if(!res.ok)state='failed';
+   else{const result=await res.json();providerId=result.id;state=providerId?'accepted':'unconfirmed'}
+  }catch{state='unconfirmed'}
+ }
+ try{
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row)return;
+   const history=(row.decisionHistory||[]).map(d=>d.id===event.id?{...d,notification:state,notificationCheckedAt:now()}:d);
+   await tx.update('appointments',appointmentId,{decisionHistory:history});
+  });
+ }catch{console.error('Patient notification status could not be recorded')}
+ return state;
+}
 async function issueRecoveryEmail(db,cfg,role,purpose,to,current,encrypted){
  const challengeId=randomBytes(32).toString('hex'),code=String(randomInt(0,1000000)).padStart(6,'0');
  const token=purpose==='reset'?randomBytes(32).toString('hex'):null;
@@ -499,6 +525,7 @@ export async function handle(req,action){try{
  if(action==='approve'&&method==='POST'){
   const s=await staff(req,db,['admin','doctor']),appointmentId=text(b.id,80,true);
   const decision=b.status;
+  let patientNotice;
   if(!['approved','rejected','cancelled','postponed'].includes(decision))fail(400,'Invalid status');
   await db.queueTransaction(async tx=>{
    const row=await tx.get('appointments',appointmentId);
@@ -534,12 +561,14 @@ export async function handle(req,action){try{
     changes.patientId=patientId;
     await audit(tx,s.role,'create_patient_from_booking',patientId);
    }
-   const event={decision,role:s.role,at:changedAt,previousStatus:row.status,previousDecision:row.appointmentDecision||row.status,previousDate:row.scheduledDate||row.preferredDate||'',previousTime:row.scheduledTime||row.preferredTime||'',date:changes.scheduledDate||'',time:changes.scheduledTime||''};
+   const event={id:id(),notification:row.email?'pending':'no_email',decision,role:s.role,at:changedAt,previousStatus:row.status,previousDecision:row.appointmentDecision||row.status,previousDate:row.scheduledDate||row.preferredDate||'',previousTime:row.scheduledTime||row.preferredTime||'',date:changes.scheduledDate||'',time:changes.scheduledTime||''};
    changes.decisionHistory=[...(Array.isArray(row.decisionHistory)?row.decisionHistory:[]),event];
    try{if(!await tx.update('appointments',appointmentId,changes,{status:row.status}))fail(409,'Appointment changed, refresh first')}catch(e){if(duplicate(e))fail(409,'That time slot is already booked');throw e}
    await audit(tx,s.role,decision,appointmentId);
+   patientNotice={to:row.email||'',event};
   });
-  return reply({ok:true});
+  const notification=patientNotice?await notifyPatientDecision(db,appointmentId,patientNotice.to,patientNotice.event):'unconfirmed';
+  return reply({ok:true,notification});
  }
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
  if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
