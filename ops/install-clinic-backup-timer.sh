@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install daily encrypted backups on a trusted clinic-controlled Linux host.
+# Install six-hourly encrypted backups on a trusted clinic-controlled Linux host.
 # Run as the dedicated non-root backup user; never on Vercel or a hosted CI runner.
 set -euo pipefail
 umask 077
@@ -53,18 +53,18 @@ TimeoutStartSec=2h
 UNIT
 cat > "$unitdir/clinic-backup.timer" <<'UNIT'
 [Unit]
-Description=Daily clinic encrypted backup (02:00 Pakistan time)
+Description=Six-hourly clinic encrypted backup (Pakistan time)
 [Timer]
-OnCalendar=*-*-* 02:00:00 Asia/Karachi
+OnCalendar=*-*-* 00,06,12,18:00:00 Asia/Karachi
 Persistent=true
-RandomizedDelaySec=10m
+RandomizedDelaySec=0
 Unit=clinic-backup.service
 [Install]
 WantedBy=timers.target
 UNIT
 systemctl --user daemon-reload
 systemctl --user enable --now clinic-backup.timer
-echo "Daily timer installed. Check: systemctl --user list-timers clinic-backup.timer"
+echo "Six-hourly timer installed. Check: systemctl --user list-timers clinic-backup.timer"
 echo "Run one authorized backup: systemctl --user start clinic-backup.service"
 echo "Check results: journalctl --user -u clinic-backup.service -n 30"
 echo "An administrator must enable lingering for the dedicated account if backups must run while logged out."
