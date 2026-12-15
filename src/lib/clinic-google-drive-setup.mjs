@@ -23,6 +23,7 @@ async function withDb(fn){
 }
 export async function googleDriveSetup(req){
  if(process.env.CLINIC_GOOGLE_DRIVE_SETUP_ENABLED!=='1')return page('Drive setup disabled','<p>Contact the clinic administrator.</p>',503);
+ let stage='request';
  try{
  const u=new URL(req.url);
  if(u.origin!==origin)return page('Use clinic website','<p>Open the exact registered clinic website address.</p>',400);
@@ -36,26 +37,26 @@ export async function googleDriveSetup(req){
    return page('Confirm clinic Drive authorization',form(hidden('action','finish')+hidden('code',code)+hidden('state',state)+'<button type="submit">Verify Google Drive connection</button>'));
   }
   if(!await doctor(req))return page('Doctor login required','<p>Sign in through the clinic doctor dashboard first, then reopen this page.</p>',401);
-  config();
-  const saved=await withDb(async sql=>sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`);
+  stage='configuration'; config();
+  stage='database-check'; const saved=await withDb(async sql=>sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`);
   if(saved.length)return page('Drive connection already recorded','<p>Existing authorization is preserved. Reconnection requires a reviewed reset procedure.</p>');
   return page('Connect clinic Google Drive','<p>Only the selected or newly created clinic folder will be used. The connection test uses a synthetic text file, not patient data.</p>'+form(hidden('action','start')+'<label><input type="checkbox" name="allowNew" value="yes"> Create a new clinic-only folder if the configured folder is not accessible to this app</label><p><button type="submit">Authorize Google Drive</button></p>'));
  }
  if(req.method!=='POST'||req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Invalid request','<p>Use the clinic setup page.</p>',403);
  const token=await doctor(req);if(!token)return page('Doctor login required','<p>Sign in again and restart authorization.</p>',401);
  const length=Number(req.headers.get('content-length'));if(!Number.isFinite(length)||length>20000)return page('Invalid request size','',413);
- const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw),c=config();
+ stage='form-read'; const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw);stage='configuration';const c=config();
  if(b.get('action')==='start'){
-  await withDb(async sql=>{const rows=await sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`;if(rows.length)throw Error('Already connected')});
-  const authUrl=begin(c,token,b.get('allowNew')==='yes');
+  stage='database-check'; await withDb(async sql=>{const rows=await sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`;if(rows.length)throw Error('Already connected')});
+  stage='authorization-start'; const authUrl=begin(c,token,b.get('allowNew')==='yes');
   return page('Continue to Google', '<p>Google will ask you to authorize limited access to clinic backup storage.</p><p><a rel="noreferrer" href="'+esc(authUrl)+'">Continue with Google</a></p>');
  }
  if(b.get('action')!=='finish')return page('Invalid action','',400);
- const state=readState(c,b.get('state'),token);
- const t=await exchange(c,b.get('code'),state.verifier);
- const folder=await chooseFolder(c,t.access_token,state.allowNew);
- await smokeTest(t.access_token,folder.id);
- await withDb(async sql=>{const rows=await sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${protectToken(c,t.refresh_token)},now()) ON CONFLICT(id) DO NOTHING RETURNING id`;if(rows.length!==1)throw Error('Existing authorization preserved')});
+ stage='authorization-state'; const state=readState(c,b.get('state'),token);
+ stage='google-token-exchange'; const t=await exchange(c,b.get('code'),state.verifier);
+ stage='drive-folder'; const folder=await chooseFolder(c,t.access_token,state.allowNew);
+ stage='drive-file-test'; await smokeTest(t.access_token,folder.id);
+ stage='database-save'; await withDb(async sql=>{const rows=await sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${protectToken(c,t.refresh_token)},now()) ON CONFLICT(id) DO NOTHING RETURNING id`;if(rows.length!==1)throw Error('Existing authorization preserved')});
  return page('Google Drive test successful','<p>Create, read, rename and trash verified for a dummy file. Encrypted offline authorization saved. No patient data has been uploaded.</p><p>Authorized folder: '+esc(folder.id)+'</p><p>Automatic backups are not enabled by this test.</p>');
- }catch{return page('Drive setup not completed','<p>Check the registered redirect URL, configuration, database migration, folder permission and Google consent. No patient records have been changed. A failed test may leave a dummy file or newly created folder.</p>',503)}
+ }catch(e){const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?String(e.status):'';console.warn('Clinic Drive setup failed',stage,status);return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+'.</p><p>No patient records have been changed. Restart setup from the doctor dashboard. A failed test may leave a dummy file or newly created folder.</p>',503)}
 }
