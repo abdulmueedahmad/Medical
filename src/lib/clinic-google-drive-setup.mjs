@@ -47,7 +47,8 @@ export async function googleDriveSetup(req){
  const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw),c=config();
  if(b.get('action')==='start'){
   await withDb(async sql=>{const rows=await sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`;if(rows.length)throw Error('Already connected')});
-  return new Response(null,{status:303,headers:{Location:begin(c,token,b.get('allowNew')==='yes'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+  const authUrl=begin(c,token,b.get('allowNew')==='yes');
+  return page('Continue to Google', '<p>Google will ask you to authorize limited access to clinic backup storage.</p><p><a rel="noreferrer" href="'+esc(authUrl)+'">Continue with Google</a></p>');
  }
  if(b.get('action')!=='finish')return page('Invalid action','',400);
  const state=readState(c,b.get('state'),token);
