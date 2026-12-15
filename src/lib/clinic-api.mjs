@@ -42,7 +42,7 @@ function openPatientOfflineEnvelope(envelope){
   const shared=ecdh.computeSecret(pub),secret=createHash('sha256').update('clinic-patient-offline-v1').update(shared).digest();
   const decipher=createDecipheriv('aes-256-gcm',secret,iv);decipher.setAuthTag(data.subarray(-16));
   const decoded=JSON.parse(Buffer.concat([decipher.update(data.subarray(0,-16)),decipher.final()]).toString('utf8'));
-  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded)||!decoded.payload||typeof decoded.payload!=='object'||Array.isArray(decoded.payload)||typeof decoded.token!=='string'||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(decoded.token))throw Error();
+  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded)||!decoded.payload||typeof decoded.payload!=='object'||Array.isArray(decoded.payload)||typeof decoded.token!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(decoded.token))throw Error();
   return decoded;
  }catch{fail(400,'Invalid encrypted offline request')}
 }

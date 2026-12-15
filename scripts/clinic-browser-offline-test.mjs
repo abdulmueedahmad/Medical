@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
 const device=randomUUID(),patient=randomUUID(),token='a'.repeat(64),passphrase='synthetic-vault-passphrase-2026';
 const expires=new Date(Date.now()+86400000).toISOString(),saved=new Set();
-const assets=new Set(['/sw.js','/clinic-offline.html','/clinic-offline-faq.js',...['workspace.html','workspace.mjs','clinic-offline-crypto.mjs','clinic-offline-store.mjs','clinic-offline-vault.mjs'].map(n=>'/clinic-offline-assets/'+n)]);
+const assets=new Set(['/sw.js','/clinic-offline.html','/clinic-offline-faq.js','/clinic-patient-booking.js',...['workspace.html','workspace.mjs','clinic-offline-crypto.mjs','clinic-offline-store.mjs','clinic-offline-vault.mjs'].map(n=>'/clinic-offline-assets/'+n)]);
 const server=createServer(async(req,res)=>{
  try{
  const path=new URL(req.url,'http://localhost').pathname;

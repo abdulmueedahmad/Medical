@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes,scryptSync} from 'node:crypto';import {spawnSync} from 'node:child_process';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtempSync,rmSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes,scryptSync,createECDH,createHash,createCipheriv,randomUUID} from 'node:crypto';import {spawnSync} from 'node:child_process';
 // Fail closed rather than connecting tests to any configured remote or hosted database.
 if(process.env.DATABASE_URL||process.env.MONGODB_URI||process.env.VERCEL)throw Error('Run clinic tests in an isolated local environment without database or hosting credentials');
 const dir=mkdtempSync(join(tmpdir(),'clinic-test-'));process.env.CLINIC_SQLITE_PATH=join(dir,'test.sqlite');delete process.env.MONGODB_URI;delete process.env.VERCEL;delete process.env.OPENAI_API_KEY;delete process.env.CLINIC_REQUIRE_MONGO;process.env.CLINIC_ORIGIN='http://localhost:3000';process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
@@ -16,6 +16,28 @@ test('clinic security and persistence workflow',async t=>{
 await t.test('anonymous blocked, origin check and login',async()=>{assert.equal((await req('appointments')).status,401);assert.equal((await req('history','GET',undefined,'','?patientId=abc')).status,401);assert.equal((await req('login','POST',{role:'admin',password:'admin-test-pass'},'','','https://evil.example')).status,403);assert.equal((await req('login','POST',{role:'admin',password:'wrong'})).status,401);admin=await signIn(req,'admin');doctor=await signIn(req,'doctor');assert.ok(admin&&doctor);});
 await t.test('booking persisted before WhatsApp and admin cannot read private symptoms',async()=>{const payload={firstName:'Test',lastName:'Patient',phone:'03001234567',email:'example@example.org',preferredDate:future,preferredTime:'04:00 PM',service:'Clinic Appointment',symptoms:'PRIVATE_TEST_SYMPTOM',consent:true};assert.equal((await req('book','POST',{...payload,consent:false})).status,400);const a=await req('book','POST',payload);assert.equal(a.status,201);appointmentId=a.data.id;const list=await req('appointments','GET',undefined,admin);assert.equal(list.data.appointments[0].status,'pending');assert.ok(!JSON.stringify(list.data).includes('PRIVATE_TEST_SYMPTOM'));assert.ok(!('clinical' in list.data.appointments[0]));const d=await req('appointments','GET',undefined,doctor);assert.equal(d.data.appointments[0].symptoms,'PRIVATE_TEST_SYMPTOM');});
 await t.test('doctor and admin can approve; duplicate slot rejected',async()=>{const a={id:appointmentId,status:'approved',date:future,time:'16:00'};assert.equal((await req('approve','POST',a,doctor)).status,200);assert.equal((await req('approve','POST',a,admin)).status,200);const second=await req('book','POST',{firstName:'Second',lastName:'Patient',phone:'03001234568',consent:true});assert.equal(second.status,201);assert.equal((await req('approve','POST',{...a,id:second.data.id},admin)).status,409)});
+
+// Synthetic offline requests never use production patient data.
+await t.test('encrypted offline appointment receipt, replay protection and expired date',async()=>{
+ const key=await req('offline-booking-key');assert.equal(key.status,200);
+ const payload={firstName:'Synthetic',lastName:'Offline',phone:'03008881234',preferredDate:'2000-01-01',preferredTime:'04:00 PM',service:'Clinic appointment',urgency:'routine',consent:true};
+ const token=randomUUID();
+ function envelope(p){
+  const ephemeral=createECDH('prime256v1');ephemeral.generateKeys();
+  const shared=ephemeral.computeSecret(Buffer.from(key.data.publicKey,'base64'));
+  const secret=createHash('sha256').update('clinic-patient-offline-v1').update(shared).digest(),iv=randomBytes(12);
+  const cipher=createCipheriv('aes-256-gcm',secret,iv);
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify({token,payload:p})),cipher.final(),cipher.getAuthTag()]);
+  return {keyId:key.data.keyId,publicKey:ephemeral.getPublicKey().toString('base64'),iv:iv.toString('base64'),ciphertext:encrypted.toString('base64')};
+ }
+ const packet=envelope(payload);
+ assert.equal(JSON.stringify(packet).includes('Synthetic'),false);
+ const first=await req('offline-book','POST',packet,'','','http://localhost:3000');assert.equal(first.status,201);assert.equal(first.data.dateNeedsConfirmation,true);
+ const retry=await req('offline-book','POST',packet);assert.equal(retry.status,200);assert.equal(retry.data.id,first.data.id);assert.equal(retry.data.queueNumber,first.data.queueNumber);
+ const conflict=await req('offline-book','POST',envelope({...payload,lastName:'Changed'}));assert.equal(conflict.status,409);
+ const row=await (await store()).get('appointments',first.data.id);assert.equal(row.bookingSource,'offline');assert.equal(row.preferredDate,'');assert.equal(row.offlineOriginalDate,'2000-01-01');
+});
+
 await t.test('offline APIs deny anonymous and admin access and fail closed when disabled',async()=>{
  for(const action of ['offline-devices','offline-register','offline-renew','offline-revoke','offline-history-sync']){
  const method=action==='offline-devices'?'GET':'POST';const data=method==='POST'?{}:undefined;

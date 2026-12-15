@@ -95,7 +95,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
         if(paymentOnly||online||formData.urgency!=='routine')throw Error('Internet is required for online payment and urgent requests. For an emergency seek immediate medical care.');
         if(!offlineConsent)throw Error('Enable encrypted offline storage consent below before saving an offline request.');
         const queue=offlineBooking();if(!queue)throw Error('Offline booking unavailable. Connect once or call the clinic.');
-        await queue.queue({...formData,service,consent,...(surgeryId?{surgeryId}:{})});
+        await queue.queue({firstName:formData.firstName,lastName:formData.lastName,phone:formData.phone,email:formData.email,preferredDate:formData.preferredDate,preferredTime:formData.preferredTime,urgency:'routine',service,consent,...(surgeryId?{surgeryId}:{})});
         setOfflineState(await queue.status());setFormData(prev=>Object.fromEntries(Object.entries(prev).map(([k,v])=>[k,k==='urgency'?v:''])) as typeof prev);setConsent(false);setOfflineConsent(false);
         setNotice('Saved securely on this device. Not yet sent to clinic.');
         return;
@@ -386,7 +386,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
             </label>
             {consentError&&<p id="appointment-consent-error" role="alert" className="mt-2 font-medium text-red-700">Please tick the consent checkbox above before continuing.</p>}
           </div>
-          {!paymentOnly&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={offlineConsent} onChange={e=>setOfflineConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>Allow encrypted storage on this device if offline (routine requests only). Your request will be sent when internet returns. Use a private device; do not clear storage before delivery.</label>}
+          {!paymentOnly&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={offlineConsent} onChange={e=>setOfflineConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>Allow encrypted storage of booking and contact details on this device if offline (routine requests only; symptoms and address are not queued). Your request will be sent when internet returns. Use a private device; do not clear storage before delivery.</label>}
           {notice && <p role="status" className="my-4 rounded-lg bg-blue-50 p-4 text-blue-900">{notice}</p>}
           {/* Submit Button */}
           <div className="text-center">
