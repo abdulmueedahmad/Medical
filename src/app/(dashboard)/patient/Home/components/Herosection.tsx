@@ -4,7 +4,7 @@ import { PhoneIcon as Phone } from '@heroicons/react/24/outline';
 const HeroSection = () => {
   const doctorImageUrl = "/assets/doctor.jpg";
 
-  const handleContactUs = () => {
+  const handleBookAppointment = () => {
     window.location.assign('/patient/book-appointment#appointment-form');
   }; 
 
@@ -24,11 +24,11 @@ const HeroSection = () => {
               Our compassionate and professional staff is here to take care of your loved ones
             </p>
             <button 
-              onClick={handleContactUs}
+              onClick={handleBookAppointment}
               className="flex items-center bg-blue-800 text-white font-semibold py-3 px-8 rounded-xl shadow-lg hover:bg-blue-900 transition duration-300 w-fit"
             >
               <Phone className="w-5 h-5 mr-3"/>
-              Contact Us
+              Book Appointment
             </button>
           </div>
           

@@ -5,8 +5,8 @@ const Footer = () => {
     { name: 'Home', href: '/' },
     { name: 'About Us', href: '/patient/about' },
     { name: 'Reviews', href: '/patient/reviews' },
-    { name: 'Appointments', href: '/patient/book-appointment' },
-    { name: 'Contact Us', href: '/patient/contact-us' }
+    { name: 'Book Appointment', href: '/patient/book-appointment' },
+    { name: 'Contact Us', href: 'https://wa.me/923356372826' }
   ];
 
   const usefulLinks = [

@@ -3,7 +3,7 @@ import { CalendarIcon } from '@heroicons/react/24/outline';
 
 const Appointment = () => {
   const handleContactUs = () => {
-    const phoneNumber = "+923072027492"; // WhatsApp phone number
+    const phoneNumber = "+923356372826"; // WhatsApp phone number
     const whatsappUrl = `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}`;
     window.open(whatsappUrl, '_blank');
   };
@@ -42,14 +42,14 @@ const Appointment = () => {
             <div className="lg:col-span-1 bg-white rounded-lg p-8 shadow-sm">
               <h3 className="text-2xl font-bold text-gray-900 mb-6">Appointments</h3>
               <p className="text-gray-600 mb-6 leading-relaxed">
-                Get expert ENT care without delay. Contact us to schedule your appointment today.
+                Get expert ENT care without delay. Book your appointment online today.
               </p>
               <button 
                 onClick={() => window.location.assign('/patient/book-appointment#appointment-form')}
                 className="flex items-center bg-blue-600 text-white font-semibold py-3 px-6 rounded-lg hover:bg-blue-700 transition duration-300 w-full justify-center"
               >
                 <CalendarIcon className="w-5 h-5 mr-2" />
-                REQUEST AN APPOINTMENT
+                Book Appointment
               </button>
               <a href="/patient/online-payment" className="mt-3 flex items-center justify-center rounded-lg border border-green-600 px-4 py-3 font-semibold text-green-700 hover:bg-green-50 transition-colors">Online Payment</a>
               <p className="mt-2 text-center text-sm text-gray-600">Routine checkup · PKR 2,000 · JazzCash or Easypaisa</p>

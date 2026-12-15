@@ -30,7 +30,7 @@ const Header = () => {
     { name: 'Reviews', href: '/patient/reviews' },
     { name: 'Book Appointment', href: '/patient/book-appointment' },
     { name: 'Online Payment', href: '/patient/online-payment' },
-    { name: 'Contact us', href: '/patient/contact-us' },
+    { name: 'Contact Us', href: 'https://wa.me/923356372826' },
     { name: 'Staff Login', href: '/staff' }
   ];
 
