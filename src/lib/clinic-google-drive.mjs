@@ -9,7 +9,7 @@ const upload='https://www.googleapis.com/upload/drive/v3/files';
 const hash=s=>createHash('sha256').update(s).digest('base64url');
 const eq=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export function config(env=process.env){
- const clientId=env.GOOGLE_DRIVE_CLIENT_ID||'',clientSecret=env.GOOGLE_DRIVE_CLIENT_SECRET||'',folderId=env.GOOGLE_DRIVE_FOLDER_ID||'',key=env.CLINIC_ENCRYPTION_KEY_V2??env.CLINIC_ENCRYPTION_KEY??'';
+ const clientId=env.GOOGLE_DRIVE_CLIENT_ID||'',clientSecret=(env.GOOGLE_DRIVE_CLIENT_SECRET||'').trim(),folderId=env.GOOGLE_DRIVE_FOLDER_ID||'',key=env.CLINIC_ENCRYPTION_KEY_V2??env.CLINIC_ENCRYPTION_KEY??'';
  if(!clientId.endsWith('.apps.googleusercontent.com')||!clientSecret||!/^[-_a-zA-Z0-9]{10,200}$/.test(folderId)||! /^[a-f0-9]{64}$/i.test(key))throw Error('Drive configuration missing');
  return {clientId,clientSecret,folderId,key};
 }
@@ -32,13 +32,14 @@ export function readState(c,state,session,now=Date.now()){
 }
 async function tokenRequest(c,params,request=fetch){
  const r=await request(tokenUrl,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:c.clientId,client_secret:c.clientSecret,...params}),redirect:'error',signal:AbortSignal.timeout(12000)});
- if(!r.ok)throw Error('Google token exchange failed');
+ if(!r.ok){const body=await r.json().catch(()=>({}));const allowed=['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','redirect_uri_mismatch'];const e=Error('Google token exchange failed');e.status=r.status;e.safeReason=allowed.includes(body.error)?body.error:'token_endpoint_rejected';throw e}
  const t=await r.json();if(typeof t.access_token!=='string'||!t.access_token)throw Error('Google token missing');return t;
 }
 export async function exchange(c,code,verifier,request=fetch){
  if(typeof code!=='string'||code.length>4096||!code||!/^[\x21-\x7e]+$/.test(code))throw Error('Invalid authorization code');
  const t=await tokenRequest(c,{code,code_verifier:verifier,grant_type:'authorization_code',redirect_uri:redirectUri},request);
- if(typeof t.refresh_token!=='string'||!t.refresh_token||!String(t.scope||'').split(' ').includes(scope))throw Error('Offline Drive permission missing');
+ if(typeof t.refresh_token!=='string'||!t.refresh_token){const e=Error('Offline Drive permission missing');e.safeReason='missing_refresh_token';throw e}
+ if(!String(t.scope||'').split(/\s+/).includes(scope)){const e=Error('Drive permission missing');e.safeReason='missing_drive_scope';throw e}
  return t;
 }
 export async function refresh(c,refreshToken,request=fetch){return tokenRequest(c,{grant_type:'refresh_token',refresh_token:refreshToken},request)}
