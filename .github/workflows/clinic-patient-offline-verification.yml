@@ -1,0 +1,23 @@
+name: Patient offline booking verification
+on:
+  push:
+    branches: [offline-booking-verification]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/build-clinic-offline.mjs
+      - run: node scripts/clinic-patient-offline-browser-test.mjs
+      - run: npm run clinic:test
