@@ -58,6 +58,7 @@ async function connectPostgres(){
   root.liveGatewayLedger=liveGatewayLedger(sql);
  }
  root.paymentNotificationOutbox=paymentNotificationOutbox(sql);
+ root.driveConnection=async()=>{const [r]=await sql`SELECT folder_id, encrypted_refresh_token, verified_at FROM public.clinic_google_drive_connection WHERE id=1`;return r??null};
  root.storageMetrics=async()=>{
   const [size]=await sql`SELECT pg_database_size(current_database())::text AS bytes,pg_total_relation_size('public.clinic_items')::text AS item_bytes`;
   const counts=await sql`SELECT kind,count(*)::text AS count FROM public.clinic_items GROUP BY kind`;
