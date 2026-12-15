@@ -45,6 +45,10 @@ export default function RootLayout({
           {children}
         </main>
         <Footer />
+        <nav aria-label="Website policies" className="flex flex-wrap justify-center gap-5 bg-white px-4 py-4 text-sm text-gray-800">
+          <a href="/privacy-policy" className="underline">Privacy Policy</a>
+          <a href="/terms-of-service" className="underline">Terms of Service</a>
+        </nav>
         <ClinicChat />
         <Script src="/clinic-patient-booking.js" strategy="afterInteractive" />
         <Script id="clinic-offline-registration" strategy="afterInteractive">{`if ("serviceWorker" in navigator && window.isSecureContext) { navigator.serviceWorker.register("/sw.js", {scope:"/"}).catch(function(){console.warn("Offline clinic mode unavailable")}); }`}</Script>
