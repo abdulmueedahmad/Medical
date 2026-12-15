@@ -13,9 +13,9 @@ const Appointment = () => {
     <div>
       {/* Yellow Banner Section */}
       <div className="bg-yellow-400 py-4">
-        <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
-          <div className="flex items-center space-x-4">
-            <div className="w-8 h-8 bg-black rounded flex items-center justify-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="w-8 h-8 shrink-0 bg-black rounded flex items-center justify-center">
               <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 3a1 1 0 011 1v5h5a1 1 0 110 2h-5v5a1 1 0 11-2 0v-5H4a1 1 0 110-2h5V4a1 1 0 011-1z" clipRule="evenodd" />
               </svg>
@@ -27,7 +27,7 @@ const Appointment = () => {
           </div>
           <button 
             onClick={handleContactUs}
-            className="bg-transparent border-2 border-black text-black font-semibold py-2 px-6 rounded hover:bg-black hover:text-yellow-400 transition duration-300"
+            className="inline-flex w-full sm:w-auto sm:shrink-0 min-h-12 items-center justify-center gap-2 bg-transparent border-2 border-black text-black font-semibold py-3 px-4 sm:px-6 rounded hover:bg-black hover:text-yellow-400 transition duration-300"
           >
             <WhatsAppContactLabel />
           </button>
