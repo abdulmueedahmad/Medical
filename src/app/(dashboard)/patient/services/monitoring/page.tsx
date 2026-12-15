@@ -1,4 +1,5 @@
 'use client';
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import {
   BellAlertIcon,
   ChartBarIcon,
@@ -336,7 +337,7 @@ const HealthMonitoringPage = () => {
               onClick={handleContactUs}
               className="bg-transparent border-2 border-white text-white font-semibold py-4 px-8 rounded-xl hover:bg-white hover:text-teal-600 transition-colors"
             >
-              Contact Us
+              <WhatsAppContactLabel />
             </button>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import Image from 'next/image';
 
 const Footer = () => {
@@ -82,7 +83,7 @@ const Footer = () => {
                     <svg className="w-4 h-4 mr-3 opacity-0 -ml-7 group-hover:opacity-100 group-hover:ml-0 transition-all duration-300" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10.293 5.293a1 1 0 011.414 0l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414-1.414L12.586 11H5a1 1 0 110-2h7.586l-2.293-2.293a1 1 0 010-1.414z" clipRule="evenodd" />
                     </svg>
-                    {link.name}
+                    {link.href.startsWith('https://wa.me/') ? <WhatsAppContactLabel /> : link.name}
                   </a>
                 </li>
               ))}

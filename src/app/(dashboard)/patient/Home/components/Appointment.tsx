@@ -1,4 +1,5 @@
 'use client';
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import { CalendarIcon } from '@heroicons/react/24/outline';
 
 const Appointment = () => {
@@ -28,7 +29,7 @@ const Appointment = () => {
             onClick={handleContactUs}
             className="bg-transparent border-2 border-black text-black font-semibold py-2 px-6 rounded hover:bg-black hover:text-yellow-400 transition duration-300"
           >
-            Contact Us
+            <WhatsAppContactLabel />
           </button>
         </div>
       </div>

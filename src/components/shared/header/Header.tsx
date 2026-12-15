@@ -1,5 +1,6 @@
 'use client';
 
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 
@@ -101,7 +102,7 @@ const Header = () => {
                       href={item.href}
                       className="px-2.5 py-2 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200 inline-block whitespace-nowrap"
                     >
-                      {item.name}
+                      {item.href.startsWith('https://wa.me/') ? <WhatsAppContactLabel /> : item.name}
                     </a>
                   )}
                 </div>
@@ -171,7 +172,7 @@ const Header = () => {
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="block px-4 py-3 text-gray-700 hover:text-green-600 hover:bg-green-50 rounded-lg font-medium transition-all duration-200"
                   >
-                    {item.name}
+                    {item.href.startsWith('https://wa.me/') ? <WhatsAppContactLabel /> : item.name}
                   </a>
                 )}
               </div>

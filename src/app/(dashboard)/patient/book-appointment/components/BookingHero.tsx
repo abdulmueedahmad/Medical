@@ -1,4 +1,5 @@
 "use client";
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import {
   CalendarDaysIcon,
   ClockIcon
@@ -80,7 +81,7 @@ const BookingHero = () => {
                 onClick={handleContactUs}
                 className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors"
               >
-                Contact Us
+                <WhatsAppContactLabel />
               </button>
               {/* <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                 <PhoneIcon className="w-5 h-5 mr-2" />

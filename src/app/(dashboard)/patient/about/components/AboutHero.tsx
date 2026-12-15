@@ -1,4 +1,5 @@
 'use client';
+import WhatsAppContactLabel from '@/components/shared/WhatsAppContactLabel';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
@@ -55,7 +56,7 @@ const AboutHero = () => {
                 onClick={handleContactUs}
                 className="bg-white hover:bg-gray-50 text-blue-600 font-semibold py-4 px-8 rounded-xl border-2 border-blue-200 transition-colors"
               >
-                Contact Us
+                <WhatsAppContactLabel />
               </button>
             </div>
             
