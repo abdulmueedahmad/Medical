@@ -1,0 +1,68 @@
+name: Clinic cloud backup rehearsal (synthetic only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [clinic-google-drive-integration]
+    paths: ['scripts/clinic-postgres-backup.mjs','scripts/clinic-backup-health.mjs','.github/workflows/clinic-cloud-backup-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare synthetic database and backup tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age postgresql-client
+          docker run --name clinic-backup-pg -e POSTGRES_PASSWORD=synthetic_ci_only -e POSTGRES_DB=clinic_backup_test -p 127.0.0.1:55432:5432 -d postgres:17
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e PGPASSWORD=synthetic_ci_only clinic-backup-pg psql -h 127.0.0.1 -U postgres -d clinic_backup_test -Atqc 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          docker exec -i clinic-backup-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_backup_test < scripts/clinic-test-schema.sql
+          docker exec -i clinic-backup-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_backup_test < scripts/clinic-release-schema.sql
+          docker exec clinic-backup-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_backup_test -c "INSERT INTO clinic_items(kind,id,doc) VALUES ('records','synthetic-1','{\"details\":\"SYNTHETIC_ONLY\"}'::jsonb)"
+          openssl req -new -x509 -days 1 -nodes -subj /CN=localhost -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -out /tmp/clinic-backup-test.crt -keyout /tmp/clinic-backup-test.key
+          docker cp /tmp/clinic-backup-test.crt clinic-backup-pg:/var/lib/postgresql/data/server.crt
+          docker cp /tmp/clinic-backup-test.key clinic-backup-pg:/var/lib/postgresql/data/server.key
+          docker exec -u root clinic-backup-pg sh -c 'chown postgres:postgres /var/lib/postgresql/data/server.crt /var/lib/postgresql/data/server.key && chmod 600 /var/lib/postgresql/data/server.key'
+          docker exec clinic-backup-pg psql -v ON_ERROR_STOP=1 -U postgres -d clinic_backup_test -c "ALTER SYSTEM SET ssl = on"
+          docker restart clinic-backup-pg
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e PGPASSWORD=synthetic_ci_only clinic-backup-pg psql -h 127.0.0.1 -U postgres -d clinic_backup_test -Atqc 'SELECT 1' >/dev/null 2>&1; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+      - name: Create encrypted backup and verify freshness
+        env:
+          CLINIC_BACKUP_DATABASE_URL: postgres://postgres:synthetic_ci_only@127.0.0.1:55432/clinic_backup_test
+          CLINIC_BACKUP_CA_FILE: /tmp/clinic-backup-test.crt
+          CLINIC_BACKUP_DIR: /tmp/clinic-backup-rehearsal
+        run: |
+          umask 077
+          age-keygen -o /tmp/clinic-age-test-key
+          export CLINIC_BACKUP_RECIPIENT="$(age-keygen -y /tmp/clinic-age-test-key)"
+          node scripts/clinic-postgres-backup.mjs
+          node scripts/clinic-backup-health.mjs
+      - name: Restore and verify synthetic record
+        run: |
+          set -o pipefail
+          docker exec clinic-backup-pg createdb -U postgres clinic_restore_test
+          age --decrypt -i /tmp/clinic-age-test-key /tmp/clinic-backup-rehearsal/*.dump.age | docker exec -i clinic-backup-pg pg_restore --exit-on-error --no-owner --no-privileges -U postgres -d clinic_restore_test
+          test "$(docker exec clinic-backup-pg psql -U postgres -d clinic_restore_test -Atqc "SELECT doc->>'details' FROM clinic_items WHERE kind='records' AND id='synthetic-1'")" = SYNTHETIC_ONLY
+      - name: Clean disposable fixtures
+        if: always()
+        run: |
+          docker rm -f clinic-backup-pg || true
+          rm -f /tmp/clinic-age-test-key /tmp/clinic-backup-test.key /tmp/clinic-backup-test.crt
+          rm -rf /tmp/clinic-backup-rehearsal

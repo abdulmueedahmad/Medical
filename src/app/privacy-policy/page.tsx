@@ -1,0 +1,22 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+export const metadata: Metadata={title:'Privacy Policy',description:'How Dr Sharif ENT Clinic handles website information and Google Drive authorization.',alternates:{canonical:'/privacy-policy'}};
+export default function PrivacyPolicy(){return <article className="mx-auto max-w-3xl px-5 py-12 leading-relaxed text-gray-900">
+<h1 className="text-3xl font-bold">Privacy Policy</h1>
+<p className="mt-4">Dr Sharif ENT Clinic, Multan, Pakistan, operates this website for clinic information, appointment requests, clinical administration and patient care. This notice explains the website and its proposed clinic-only Google Drive backup integration. The Drive integration is not yet enabled for live medical data.</p>
+<h2 className="mt-6 text-xl font-semibold">Information we process</h2>
+<p>Depending on the feature used, the clinic may receive names, contact details, appointment and payment-reference information, health information recorded by the treating clinician, review submissions and staff account and security information. Approved reviews may be displayed publicly. Please do not include private medical or contact details in public reviews or general chat.</p>
+<h2 className="mt-6 text-xl font-semibold">Purposes and access</h2>
+<p>Information is used to arrange care, manage appointments, maintain clinical records, review payments, respond to requests and protect the service. Access to clinic administration and clinical records is controlled by staff roles. Clinical information is not intended for advertising or sale.</p>
+<h2 className="mt-6 text-xl font-semibold">Google Drive access</h2>
+<p>The proposed backup feature is for an authorized clinic operator only, not for patient Google accounts. When enabled and authorized, it requests the Google Drive drive.file permission to access specific files made available to the app. It may create a clinic backup folder, upload encrypted backup files, retrieve them for verification or recovery, and rename or remove synthetic test files. It does not request access to the operator's entire personal Drive.</p>
+<p className="mt-2">The connection stores the authorized folder identifier, an encrypted OAuth refresh token and verification time in the clinic database. Access tokens are exchanged with Google to perform authorized file operations. Google Drive information is used for backup, verification and recovery, not advertising, profiling or training AI models. The planned backup content is encrypted before upload and recovery keys are held separately by the clinic custodian.</p>
+<p className="mt-2">An operator may revoke access through <a className="underline" href="https://myaccount.google.com/connections">Google Account connections</a>. Revocation stops future authorized access but does not automatically remove existing files. Contact the clinic to request disconnection, removal of stored authorization or review of backup retention.</p>
+<h2 className="mt-6 text-xl font-semibold">Service providers and security</h2>
+<p>Hosting, database, messaging, payment and backup providers may process information necessary to deliver their respective services when enabled. Provider processing may occur outside Pakistan. The website uses role-based access and encryption for designated sensitive fields; no online system can guarantee absolute security. The optional AI chat routing is limited to recognized public clinic logistics questions with consent; it is not a medical advice service or patient-record interface.</p>
+<h2 className="mt-6 text-xl font-semibold">Retention and requests</h2>
+<p>Clinical and administrative information is retained according to care, operational and applicable legal requirements. Requests for access, correction or deletion can be made to the clinic; deletion may be limited by necessary clinical retention or legal obligations. Backup copies may require separate retention and recovery handling.</p>
+<h2 className="mt-6 text-xl font-semibold">Contact</h2>
+<p>For privacy questions contact the clinic on <a className="underline" href="tel:+923356372826">+92 335 6372826</a> or visit Shop No. 53, Alam Sher Plaza, Nishtar Road, Lalazar Colony, Multan, Pakistan.</p>
+<p className="mt-6"><Link href="/" className="underline">Home</Link> · <Link href="/terms-of-service" className="underline">Terms of Service</Link></p>
+</article>}
