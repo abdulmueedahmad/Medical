@@ -10,7 +10,12 @@ import {
 } from '@heroicons/react/24/outline';
 import React, { useEffect, useState } from 'react';
 
+type OfflineReceipt={id:string;state:'pending'|'received'|'attention';receipt?:{id:string;queueNumber:number;dateNeedsConfirmation:boolean};error?:string};
+type OfflineBooking={queue:(p:Record<string,unknown>)=>Promise<string>;status:()=>Promise<OfflineReceipt|null>;flush:()=>Promise<void>;dismiss:()=>Promise<void>};
+const offlineBooking=()=> (window as Window & {ClinicOfflineBooking?:OfflineBooking}).ClinicOfflineBooking;
 const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
+  const [offlineState,setOfflineState]=useState<OfflineReceipt|null>(null);
+  const [offlineConsent,setOfflineConsent]=useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [wa, setWa] = useState('');
@@ -34,6 +39,13 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
       if(active)setAvailable(Array.isArray(d?.methods)?d.methods.filter((m:unknown)=>m==='jazzcash'||m==='easypaisa'):[]);
     }).catch(()=>{}).finally(()=>{if(active)setPaymentLoading(false)});
     return ()=>{active=false};
+  },[paymentOnly]);
+  useEffect(()=>{
+    if(paymentOnly)return;
+    let active=true;
+    const refresh=()=>offlineBooking()?.status().then(state=>{if(active)setOfflineState(state)}).catch(()=>{});
+    refresh();window.addEventListener('clinic-offline-booking-change',refresh);const timer=window.setInterval(refresh,2000);
+    return()=>{active=false;clearInterval(timer);window.removeEventListener('clinic-offline-booking-change',refresh)};
   },[paymentOnly]);
   const [formData, setFormData] = useState({
     firstName: '',
@@ -73,12 +85,21 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault(); if (busy||booking||wa||payment) return;
+    e.preventDefault(); if (busy||booking||wa||payment||offlineState) return;
     if(!consent){setConsentError(true);const box=document.getElementById('appointment-consent');box?.scrollIntoView({block:'center',behavior:'instant'});box?.focus({preventScroll:true});return;}
     setConsentError(false);setBusy(true); setNotice(''); setWa('');
     try {
       const query=new URLSearchParams(window.location.search);const service=paymentOnly?'Clinic appointment':query.get('service')||'Clinic appointment';const surgeryId=paymentOnly?'':query.get('surgery')||'';
       if(paymentOnly&&(!online||!available.includes(online)||formData.urgency!=='routine'))throw Error('Select an available online payment method for a routine checkup.');
+      if(!navigator.onLine){
+        if(paymentOnly||online||formData.urgency!=='routine')throw Error('Internet is required for online payment and urgent requests. For an emergency seek immediate medical care.');
+        if(!offlineConsent)throw Error('Enable encrypted offline storage consent below before saving an offline request.');
+        const queue=offlineBooking();if(!queue)throw Error('Offline booking unavailable. Connect once or call the clinic.');
+        await queue.queue({...formData,service,consent,...(surgeryId?{surgeryId}:{})});
+        setOfflineState(await queue.status());setFormData(prev=>Object.fromEntries(Object.entries(prev).map(([k,v])=>[k,k==='urgency'?v:''])) as typeof prev);setConsent(false);setOfflineConsent(false);
+        setNotice('Saved securely on this device. Not yet sent to clinic.');
+        return;
+      }
       const response = await fetch('/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent,...(surgeryId?{surgeryId}:{}),...(online&&!surgeryId&&formData.urgency==='routine'&&service.toLowerCase()==='clinic appointment'?{paymentMethod:online}:{})})});
       const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
       setBooking({id:data.id,queueNumber:data.queueNumber});
@@ -111,7 +132,13 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
         </div>
 
         {!booking&&surgeryId&&<div className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950"><p className="font-semibold">Selected procedure: {service}</p><p className="mt-1 text-sm">This request is for a surgical consultation. The doctor will confirm suitability, price and the operation date.</p></div>}
-        {!booking&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
+        {!paymentOnly&&offlineState&&<section className="rounded-xl border bg-amber-50 p-4 space-y-3 mb-5" role="status">
+          <h3 className="font-bold">Offline appointment status</h3>
+          <p>{offlineState.state==='pending'?'Saved on this device — not yet received by the clinic. Reconnect to send automatically.':offlineState.state==='received'?'Received by clinic. Queue #'+offlineState.receipt?.queueNumber+'. Reference: '+offlineState.receipt?.id+'. Await confirmation.'+(offlineState.receipt?.dateNeedsConfirmation?' Your preferred date passed; the clinic will arrange a new time.':''):offlineState.error}</p>
+          {offlineState.state==='pending'?<button type="button" className="underline" onClick={()=>offlineBooking()?.flush().catch(()=>setNotice('Not sent yet. Check your connection.'))}>Retry delivery</button>:<button type="button" className="underline" onClick={()=>{if(window.confirm('Remove local receipt or failed request? Contact clinic before submitting again.'))void offlineBooking()?.dismiss()}}>Dismiss receipt / failed request</button>}
+          <p><a href="tel:+923356372826" className="underline">Call clinic</a> if you need assistance. Do not clear browser storage while pending.</p>
+        </section>}
+        {!booking&&!offlineState&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
           <div className="mb-8">
             <div className="flex items-center space-x-3 mb-6">
@@ -359,6 +386,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
             </label>
             {consentError&&<p id="appointment-consent-error" role="alert" className="mt-2 font-medium text-red-700">Please tick the consent checkbox above before continuing.</p>}
           </div>
+          {!paymentOnly&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={offlineConsent} onChange={e=>setOfflineConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>Allow encrypted storage on this device if offline (routine requests only). Your request will be sent when internet returns. Use a private device; do not clear storage before delivery.</label>}
           {notice && <p role="status" className="my-4 rounded-lg bg-blue-50 p-4 text-blue-900">{notice}</p>}
           {/* Submit Button */}
           <div className="text-center">
@@ -369,7 +397,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
               {paymentOnly?'Save Booking and Continue to Payment':'Book Appointment'}
             </button>
             <p className="text-sm text-gray-600 mt-4">
-              Your request is saved first. The clinic will confirm the date and time; WhatsApp is available after submission.
+              Your request is saved first. The clinic will confirm the date and time; WhatsApp is available after submission. Without internet, call or SMS the clinic if mobile service is available.
             </p>
           </div>
         </form>}

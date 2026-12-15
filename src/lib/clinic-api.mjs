@@ -5,7 +5,7 @@ import {verifyStoredLiveGateway,liveVerificationSupported} from './clinic-gatewa
 import {liveGatewaySetupEnabled} from './clinic-gateway-live-credentials.mjs';
 import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
-import {createHash,createHmac,randomBytes,randomInt,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
+import {createHash,createHmac,randomBytes,randomInt,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv,createECDH} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
 import {answerChat} from './clinic-chat.mjs';
 import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
@@ -21,6 +21,32 @@ function encryptionKeyValue(env=process.env){return env.CLINIC_ENCRYPTION_KEY_V2
 function key(){const s=encryptionKeyValue();if(!/^[0-9a-f]{64}$/i.test(s))fail(503,'Clinic security configuration missing');return Buffer.from(s,'hex')}
 function seal(obj,secret=key()){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',secret,iv);const b=Buffer.concat([c.update(JSON.stringify(obj)),c.final()]);return [iv,c.getAuthTag(),b].map(x=>x.toString('base64')).join('.')}
 function unseal(s){const [iv,tag,data]=s.split('.').map(x=>Buffer.from(x,'base64'));const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString())}
+
+// Patient offline envelopes use an ephemeral P-256 key and AES-GCM. The private
+// recipient key is derived on the server only, in a domain separate from record encryption.
+function patientOfflineKey(){
+ const ecdh=createECDH('prime256v1');
+ for(let i=0;i<10;i++){try{ecdh.setPrivateKey(createHmac('sha256',key()).update('clinic-patient-offline-key-v1:'+i).digest());return ecdh}catch{}}
+ fail(503,'Offline encryption unavailable');
+}
+function patientOfflinePublic(){
+ const pub=patientOfflineKey().getPublicKey();
+ return {publicKey:pub.toString('base64'),keyId:hash(pub)};
+}
+function openPatientOfflineEnvelope(envelope){
+ const ecdh=patientOfflineKey();
+ if(envelope.keyId!==hash(ecdh.getPublicKey()))fail(409,'Offline encryption key changed. Contact the clinic and create a new request.');
+ try{
+  const pub=Buffer.from(text(envelope.publicKey,100,true),'base64'),iv=Buffer.from(text(envelope.iv,24,true),'base64'),data=Buffer.from(text(envelope.ciphertext,18000,true),'base64');
+  if(pub.length!==65||iv.length!==12||data.length<17||data.length>12000)throw Error();
+  const shared=ecdh.computeSecret(pub),secret=createHash('sha256').update('clinic-patient-offline-v1').update(shared).digest();
+  const decipher=createDecipheriv('aes-256-gcm',secret,iv);decipher.setAuthTag(data.subarray(-16));
+  const decoded=JSON.parse(Buffer.concat([decipher.update(data.subarray(0,-16)),decipher.final()]).toString('utf8'));
+  if(!decoded||typeof decoded!=='object'||Array.isArray(decoded)||!decoded.payload||typeof decoded.payload!=='object'||Array.isArray(decoded.payload)||typeof decoded.token!=='string'||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(decoded.token))throw Error();
+  return decoded;
+ }catch{fail(400,'Invalid encrypted offline request')}
+}
+
 function passwordOK(p,encoded){if(typeof p!=='string'||p.length>256||!encoded)return false;const [salt,h]=encoded.split(':');if(!/^[a-f0-9]{32}$/i.test(salt||'')||!/^[a-f0-9]{128}$/i.test(h||''))return false;return timingSafeEqual(scryptSync(p,salt,64),Buffer.from(h,'hex'))}
 
 // Staff phone allowlist is private server configuration.
@@ -100,7 +126,7 @@ async function notifyPaymentStaff(db,appointmentId,queueNumber,event){
 function duplicate(e){return e?.code===11000||e?.code==='23505'||String(e?.message).includes('UNIQUE constraint failed')}
 async function page(db,req,kind,filter={}){const raw=new URL(req.url).searchParams.get('offset')||'0';if(!/^\d{1,9}$/.test(raw))fail(400,'Invalid page');const offset=Number(raw),size=250;const result=await db.list(kind,filter,size+1,offset);return {items:result.slice(0,size),nextOffset:result.length>size?offset+size:null}}
 function publicReview(r){return {id:r.id,name:r.name,rating:r.rating,comment:r.comment,date:r.createdAt,service:r.service,verified:false,status:r.status}}
-function appointment(r,role){const {clinical,patientId,activeKey,dayKey,paymentRefHash,paymentRefEncrypted,gatewayTransactionFingerprint,gatewayOrderId,paymentAccountLast4,...safe}=r;return role==='doctor'?{...safe,patientId,...unseal(clinical),...(paymentRefEncrypted?{paymentReference:unseal(paymentRefEncrypted).reference}:{})}:safe}
+function appointment(r,role){const {clinical,patientId,activeKey,dayKey,paymentRefHash,paymentRefEncrypted,gatewayTransactionFingerprint,gatewayOrderId,paymentAccountLast4,offlineFingerprint,...safe}=r;return role==='doctor'?{...safe,patientId,...unseal(clinical),...(paymentRefEncrypted?{paymentReference:unseal(paymentRefEncrypted).reference}:{})}:safe}
 const routineFee=2000;
 const paymentMethods=['jazzcash','easypaisa'];
 // Persistent stop switch is separate from appointment intake; production collection
@@ -247,7 +273,20 @@ async function issueRecoveryEmail(db,cfg,role,purpose,to,current,encrypted){
 export async function handle(req,action){try{
  const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
  if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
- const db=await store();const b=method==='GET'?{}:await body(req);
+ const db=await store();let b=method==='GET'?{}:await body(req);
+ let offlineToken='',offlineFingerprint='';
+ if(action==='offline-booking-key'&&method==='GET'){
+  if(!await clinicLiveIntakeReady(db))fail(503,'Booking is unavailable');return reply(patientOfflinePublic());
+ }
+ if(action==='offline-book'&&method==='POST'){
+  if(!await clinicLiveIntakeReady(db))fail(503,'Booking is unavailable');
+  await rate(db,req,'offline-book',10,900);
+  const decoded=openPatientOfflineEnvelope(b);b=decoded.payload;
+  if(b.consent!==true||b.urgency!=='routine'||b.paymentMethod!==undefined)fail(400,'Only routine, unpaid appointment requests with consent can be queued offline');
+  offlineToken=createHmac('sha256',key()).update('clinic-offline-request-v1:'+decoded.token).digest('hex');
+  offlineFingerprint=createHmac('sha256',key()).update(JSON.stringify(decoded.payload)).digest('hex');
+  action='book';
+ }
 
 
 
@@ -467,7 +506,7 @@ export async function handle(req,action){try{
   return reply(checkout);
  }
  if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db)||!await paymentCollectionAllowed(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(encryptionKeyValue())&&(config.test||await db.staffPassword?.('doctor')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
- if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const preferredDate=date(b.preferredDate);if(preferredDate&&preferredDate<today())fail(400,'Preferred date cannot be in the past');if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:id(),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};try{await db.queueTransaction(async tx=>{if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
+ if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');if(!offlineToken)await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const originalDate=date(b.preferredDate);const expired=Boolean(originalDate&&originalDate<today());if(expired&&!offlineToken)fail(400,'Preferred date cannot be in the past');const preferredDate=expired?'':originalDate;if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:offlineToken?offlineToken.slice(0,8)+'-'+offlineToken.slice(8,12)+'-4'+offlineToken.slice(13,16)+'-8'+offlineToken.slice(17,20)+'-'+offlineToken.slice(20,32):id(),...(offlineToken?{bookingSource:'offline',offlineFingerprint,...(expired?{offlineOriginalDate:originalDate}:{})}:{}),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:expired?'':text(b.preferredTime,40),service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};let replay=null;try{await db.queueTransaction(async tx=>{if(offlineToken){const existing=await tx.get('appointments',record.id);if(existing){if(existing.offlineFingerprint!==offlineFingerprint)fail(409,'Offline request identifier conflict');replay=existing;return;}}if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}if(replay)return reply({id:replay.id,queueNumber:replay.queueNumber,status:'received',dateNeedsConfirmation:!!replay.offlineOriginalDate});try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(offlineToken?{dateNeedsConfirmation:expired}:{}),...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
  if(action==='payment-submit'&&method==='POST'){
   await rate(db,req,'payment-submit',10,900);
   const appointmentId=text(b.id,80,true);

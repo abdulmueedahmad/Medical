@@ -46,6 +46,7 @@ export default function RootLayout({
         </main>
         <Footer />
         <ClinicChat />
+        <Script src="/clinic-patient-booking.js" strategy="afterInteractive" />
         <Script id="clinic-offline-registration" strategy="afterInteractive">{`if ("serviceWorker" in navigator && window.isSecureContext) { navigator.serviceWorker.register("/sw.js", {scope:"/"}).catch(function(){console.warn("Offline clinic mode unavailable")}); }`}</Script>
       </body>
     </html>

@@ -1,8 +1,10 @@
 // Only explicitly public, static offline assets are stored. Never cache staff pages, APIs, or patient records.
-const CACHE='clinic-public-offline-v3';
+const CACHE='clinic-public-offline-v5';
+importScripts('/clinic-patient-booking.js');
+self.addEventListener('sync',event=>{if(event.tag==='clinic-patient-booking')event.waitUntil(self.ClinicOfflineBooking.flush())});
 const WORKSPACE='/clinic-offline-assets/workspace.html';
-const ASSETS=['/clinic-offline.html','/clinic-offline-faq.js',WORKSPACE,...['workspace.mjs','clinic-offline-crypto.mjs','clinic-offline-store.mjs','clinic-offline-vault.mjs'].map(name=>'/clinic-offline-assets/'+name)];
-self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);for(const path of ASSETS){const response=await fetch(path,{cache:'reload',credentials:'omit'});if(!response.ok||response.redirected)throw Error('Offline asset unavailable');await cache.put(path,response)}await self.skipWaiting()})())});
+const ASSETS=['/clinic-offline.html','/clinic-offline-faq.js','/clinic-patient-booking.js',WORKSPACE,...['workspace.mjs','clinic-offline-crypto.mjs','clinic-offline-store.mjs','clinic-offline-vault.mjs'].map(name=>'/clinic-offline-assets/'+name)];
+self.addEventListener('install',event=>{event.waitUntil((async()=>{const cache=await caches.open(CACHE);for(const path of ASSETS){const response=await fetch(path,{cache:'reload',credentials:'omit'});if(!response.ok||response.redirected)throw Error('Offline asset unavailable');await cache.put(path,response)}await self.ClinicOfflineBooking.prepare();await self.skipWaiting()})())});
 self.addEventListener('activate',event=>{event.waitUntil((async()=>{for(const name of await caches.keys()){if(name.startsWith('clinic-public-offline-')&&name!==CACHE)await caches.delete(name)}await self.clients.claim()})())});
 self.addEventListener('fetch',event=>{
  const request=event.request;if(request.method!=='GET')return;
