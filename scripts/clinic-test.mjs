@@ -17,27 +17,6 @@ await t.test('anonymous blocked, origin check and login',async()=>{assert.equal(
 await t.test('booking persisted before WhatsApp and admin cannot read private symptoms',async()=>{const payload={firstName:'Test',lastName:'Patient',phone:'03001234567',email:'example@example.org',preferredDate:future,preferredTime:'04:00 PM',service:'Clinic Appointment',symptoms:'PRIVATE_TEST_SYMPTOM',consent:true};assert.equal((await req('book','POST',{...payload,consent:false})).status,400);const a=await req('book','POST',payload);assert.equal(a.status,201);appointmentId=a.data.id;const list=await req('appointments','GET',undefined,admin);assert.equal(list.data.appointments[0].status,'pending');assert.ok(!JSON.stringify(list.data).includes('PRIVATE_TEST_SYMPTOM'));assert.ok(!('clinical' in list.data.appointments[0]));const d=await req('appointments','GET',undefined,doctor);assert.equal(d.data.appointments[0].symptoms,'PRIVATE_TEST_SYMPTOM');});
 await t.test('doctor and admin can approve; duplicate slot rejected',async()=>{const a={id:appointmentId,status:'approved',date:future,time:'16:00'};assert.equal((await req('approve','POST',a,doctor)).status,200);assert.equal((await req('approve','POST',a,admin)).status,200);const second=await req('book','POST',{firstName:'Second',lastName:'Patient',phone:'03001234568',consent:true});assert.equal(second.status,201);assert.equal((await req('approve','POST',{...a,id:second.data.id},admin)).status,409)});
 
-// Synthetic offline requests never use production patient data.
-await t.test('encrypted offline appointment receipt, replay protection and expired date',async()=>{
- const key=await req('offline-booking-key');assert.equal(key.status,200);
- const payload={firstName:'Synthetic',lastName:'Offline',phone:'03008881234',preferredDate:'2000-01-01',preferredTime:'04:00 PM',service:'Clinic appointment',urgency:'routine',consent:true};
- const token=randomUUID();
- function envelope(p){
-  const ephemeral=createECDH('prime256v1');ephemeral.generateKeys();
-  const shared=ephemeral.computeSecret(Buffer.from(key.data.publicKey,'base64'));
-  const secret=createHash('sha256').update('clinic-patient-offline-v1').update(shared).digest(),iv=randomBytes(12);
-  const cipher=createCipheriv('aes-256-gcm',secret,iv);
-  const encrypted=Buffer.concat([cipher.update(JSON.stringify({token,payload:p})),cipher.final(),cipher.getAuthTag()]);
-  return {keyId:key.data.keyId,publicKey:ephemeral.getPublicKey().toString('base64'),iv:iv.toString('base64'),ciphertext:encrypted.toString('base64')};
- }
- const packet=envelope(payload);
- assert.equal(JSON.stringify(packet).includes('Synthetic'),false);
- const first=await req('offline-book','POST',packet,'','','http://localhost:3000');assert.equal(first.status,201);assert.equal(first.data.dateNeedsConfirmation,true);
- const retry=await req('offline-book','POST',packet);assert.equal(retry.status,200);assert.equal(retry.data.id,first.data.id);assert.equal(retry.data.queueNumber,first.data.queueNumber);
- const conflict=await req('offline-book','POST',envelope({...payload,lastName:'Changed'}));assert.equal(conflict.status,409);
- const row=await (await store()).get('appointments',first.data.id);assert.equal(row.bookingSource,'offline');assert.equal(row.preferredDate,'');assert.equal(row.offlineOriginalDate,'2000-01-01');
-});
-
 await t.test('offline APIs deny anonymous and admin access and fail closed when disabled',async()=>{
  for(const action of ['offline-devices','offline-register','offline-renew','offline-revoke','offline-history-sync']){
  const method=action==='offline-devices'?'GET':'POST';const data=method==='POST'?{}:undefined;
@@ -66,14 +45,14 @@ await t.test('payment notification recipient isolation and doctor-only reconcili
  for(const [role,session] of [['admin',admin],['doctor',doctor]]){
   const result=await req('payment-notifications','GET',undefined,session);
   assert.equal(result.status,200);
-  assert.deepEqual(result.data.notices,[{id:'notice-'+role,queueNumber:123,event:'payment_verified',createdAt:stamp,delivery:'accepted'}]);
+  assert.deepEqual(result.data.notices,role==='doctor'?[{id:'notice-doctor',queueNumber:123,event:'payment_verified',createdAt:stamp,delivery:'accepted'}]:[]);
   assert.ok(!JSON.stringify(result.data).includes('PRIVATE_'));
  }
  assert.equal((await req('gateway-payment-review')).status,401);
  assert.equal((await req('gateway-payment-review','GET',undefined,admin)).status,403);
  assert.deepEqual((await req('gateway-payment-review','GET',undefined,doctor)).data,{available:false,items:[]});
 });
-await t.test('doctor-only patient history; encrypted storage',async()=>{assert.equal((await req('patients','GET',undefined,admin)).status,403);const p=await req('patient','POST',{name:'Test Patient',phone:'03001234567',notes:'private note'},doctor);assert.equal(p.status,201);patientId=p.data.id;assert.equal((await req('link','POST',{patientId,appointmentId},doctor)).status,200);const r=await req('history','POST',{patientId,visitDate:'2025-01-01',diagnosis:'PRIVATE_DIAGNOSIS',medicines:'PRIVATE_MEDICINE',operation:'PRIVATE_OPERATION',operationDate:'2025-01-01'},doctor);assert.equal(r.status,201);assert.equal((await req('history','GET',undefined,admin,'?patientId='+patientId)).status,403);assert.equal((await req('history','GET',undefined,'','?patientId='+patientId)).status,401);assert.equal((await req('history','GET',undefined,doctor,'?patientId='+patientId)).data.records[0].diagnosis,'PRIVATE_DIAGNOSIS');const db=await store();assert.ok(!JSON.stringify(await db.list('records')).includes('PRIVATE_DIAGNOSIS'));assert.equal((await req('complete','POST',{id:appointmentId},doctor)).status,200)});
+await t.test('doctor-only patient history; encrypted storage',async()=>{assert.equal((await req('patients','GET',undefined,admin)).status,403);const linked=(await req('appointments','GET',undefined,doctor)).data.appointments.find(a=>a.id===appointmentId);assert.ok(linked.patientId);patientId=linked.patientId;const p=await req('patient','POST',{name:'Different patient',phone:'03001234567',notes:'private note'},doctor);assert.equal(p.status,201);assert.equal((await req('link','POST',{patientId:p.data.id,appointmentId},doctor)).status,409);assert.equal((await req('link','POST',{patientId,appointmentId},doctor)).status,200);const r=await req('history','POST',{patientId,visitDate:'2025-01-01',diagnosis:'PRIVATE_DIAGNOSIS',medicines:'PRIVATE_MEDICINE',operation:'PRIVATE_OPERATION',operationDate:'2025-01-01'},doctor);assert.equal(r.status,201);assert.equal((await req('history','GET',undefined,admin,'?patientId='+patientId)).status,403);assert.equal((await req('history','GET',undefined,'','?patientId='+patientId)).status,401);assert.equal((await req('history','GET',undefined,doctor,'?patientId='+patientId)).data.records[0].diagnosis,'PRIVATE_DIAGNOSIS');const db=await store();assert.ok(!JSON.stringify(await db.list('records')).includes('PRIVATE_DIAGNOSIS'));assert.equal((await req('complete','POST',{id:appointmentId},doctor)).status,200)});
 await t.test('FIFO, same-day duplicate prevention, concurrent requests and ordered slots',async()=>{
 const a=await req('book','POST',{firstName:'Duplicate',lastName:'Same day',phone:'+923001234567',consent:true});assert.equal(a.status,409);
 const payload={firstName:'Queue',lastName:'Patient',phone:'03001234569',consent:true};
@@ -194,6 +173,7 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
   assert.equal((await call('payment-submit','POST',{id:ep.data.id,token:ep.data.payment.token,reference:'EPTEST12345'})).status,200);
   const ep2=await call('book','POST',{...payload,phone:'03009999994',paymentMethod:'easypaisa'});assert.equal(ep2.status,201);
   assert.equal((await call('payment-submit','POST',{id:ep2.data.id,token:ep2.data.payment.token,reference:'eptest-12345'})).status,409);
+   assert.equal((await call('approve','POST',{id:ep2.data.id,status:'rejected'},admin)).status,200);
   const epRow=(await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===ep.data.id);
   const epVerify={id:ep.data.id,expectedUpdatedAt:epRow.updatedAt,confirmReceived:true};
   assert.equal(epRow.paymentMethod,'easypaisa');assert.ok(!epRow.paymentReference);assert.equal((await call('appointments','GET',undefined,doctor)).data.appointments.find(x=>x.id===ep.data.id).paymentReference,'EPTEST12345');
@@ -202,6 +182,28 @@ test('JazzCash simulated routine payments: authorization, duplicate reference an
   assert.equal((await call('appointments','GET',undefined,admin)).data.appointments.find(x=>x.id===ep.data.id).paymentStatus,'verified');
  }finally{delete process.env.CLINIC_JAZZCASH_TEST_MODE}
 });
+
+// Synthetic offline requests never use production patient data.
+test('encrypted offline appointment receipt, replay protection and expired date',async()=>{
+ const key=await req('offline-booking-key');assert.equal(key.status,200);
+ const payload={firstName:'Synthetic',lastName:'Offline',phone:'03008881234',preferredDate:'2000-01-01',preferredTime:'04:00 PM',service:'Clinic appointment',urgency:'routine',consent:true};
+ const token=randomUUID();
+ function envelope(p){
+  const ephemeral=createECDH('prime256v1');ephemeral.generateKeys();
+  const shared=ephemeral.computeSecret(Buffer.from(key.data.publicKey,'base64'));
+  const secret=createHash('sha256').update('clinic-patient-offline-v1').update(shared).digest(),iv=randomBytes(12);
+  const cipher=createCipheriv('aes-256-gcm',secret,iv);
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify({token,payload:p})),cipher.final(),cipher.getAuthTag()]);
+  return {keyId:key.data.keyId,publicKey:ephemeral.getPublicKey().toString('base64'),iv:iv.toString('base64'),ciphertext:encrypted.toString('base64')};
+ }
+ const packet=envelope(payload);
+ assert.equal(JSON.stringify(packet).includes('Synthetic'),false);
+ const first=await req('offline-book','POST',packet,'','','http://localhost:3000');assert.equal(first.status,201);assert.equal(first.data.dateNeedsConfirmation,true);
+ const retry=await req('offline-book','POST',packet);assert.equal(retry.status,200);assert.equal(retry.data.id,first.data.id);assert.equal(retry.data.queueNumber,first.data.queueNumber);
+ const conflict=await req('offline-book','POST',envelope({...payload,lastName:'Changed'}));assert.equal(conflict.status,409);
+ const row=await (await store()).get('appointments',first.data.id);assert.equal(row.bookingSource,'offline');assert.equal(row.preferredDate,'');assert.equal(row.offlineOriginalDate,'2000-01-01');
+});
+
 
 test('request size is enforced on bytes and payment is unavailable without encryption',async()=>{
  const request=(body,extra={})=>new Request('http://localhost:3000/api/clinic/book',{method:'POST',headers:{origin:'http://localhost:3000','Content-Type':'application/json',...extra},body});
