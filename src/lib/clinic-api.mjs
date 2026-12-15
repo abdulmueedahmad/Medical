@@ -389,9 +389,11 @@ export async function handle(req,action){try{
   await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
   await rate(db,req,'database-storage',20,60);
   const metrics=await db.storageMetrics(),raw=process.env.CLINIC_DATABASE_CAPACITY_BYTES||'';
+  let driveConnection='not_connected',driveVerifiedAt=null;
+  if(db.driveConnection){try{const d=await db.driveConnection();if(d){driveConnection='authorization_saved';driveVerifiedAt=new Date(d.verified_at).toISOString()}}catch{driveConnection='unavailable'}}
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
   const percent=capacity?Math.round(metrics.usedBytes/capacity*1000)/10:null;
-  return reply({usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
+  return reply({driveConnection,driveVerifiedAt,usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
  }
  // Sandbox setup only: saved credentials never authorize live collection.
  // Doctor-only, explicit sandbox transaction. Never activates live payments.
