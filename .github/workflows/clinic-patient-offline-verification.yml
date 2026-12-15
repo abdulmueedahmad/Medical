@@ -16,8 +16,12 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright
-      - run: npx playwright install --with-deps chromium
+      - name: Install browser tooling separately from application lockfile
+        run: |
+          mkdir -p "$RUNNER_TEMP/clinic-browser-tools"
+          npm install --prefix "$RUNNER_TEMP/clinic-browser-tools" --no-audit --no-fund --ignore-scripts playwright@1.58.2
+          ln -s "$RUNNER_TEMP/clinic-browser-tools/node_modules/playwright" node_modules/playwright
+          "$RUNNER_TEMP/clinic-browser-tools/node_modules/.bin/playwright" install --with-deps chromium
       - run: node scripts/build-clinic-offline.mjs
       - run: node scripts/clinic-patient-offline-browser-test.mjs
       - run: npm run clinic:test
