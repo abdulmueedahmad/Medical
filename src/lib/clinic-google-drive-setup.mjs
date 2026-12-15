@@ -3,7 +3,8 @@ import postgres from 'postgres';
 import {handle} from './clinic-api.mjs';
 import {config,origin,begin,readState,exchange,chooseFolder,smokeTest,protectToken} from './clinic-google-drive.mjs';
 const path='/api/google-drive/callback';
-const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+// Send origin only (never the OAuth query) so same-origin form POSTs retain their Origin header.
+const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'origin','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const esc=v=>String(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const page=(s,body,status=200)=>new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(s)+'</title><main><h1>'+esc(s)+'</h1>'+body+'</main></html>',{status,headers});
 const form=body=>'<form method="post" action="'+path+'">'+body+'</form>';
