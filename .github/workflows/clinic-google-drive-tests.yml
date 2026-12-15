@@ -1,0 +1,23 @@
+name: Clinic Google Drive tests
+on:
+  push:
+    branches: [clinic-google-drive-integration]
+  pull_request:
+    paths:
+      - 'src/lib/clinic-google-drive*.mjs'
+      - 'src/app/api/google-drive/**'
+      - 'scripts/clinic-google-drive*'
+      - '.github/workflows/clinic-google-drive-tests.yml'
+permissions:
+  contents: read
+jobs:
+  mock-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check src/lib/clinic-google-drive-setup.mjs
+      - run: node --test scripts/clinic-google-drive-test.mjs
