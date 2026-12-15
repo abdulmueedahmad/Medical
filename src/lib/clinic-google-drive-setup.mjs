@@ -42,8 +42,8 @@ export async function googleDriveSetup(req){
  }
  if(req.method!=='POST'||req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Invalid request','<p>Use the clinic setup page.</p>',403);
  const token=await doctor(req);if(!token)return page('Doctor login required','<p>Sign in again and restart authorization.</p>',401);
- const length=Number(req.headers.get('content-length'));if(!Number.isFinite(length)||length<1||length>20000)return page('Invalid request size','',413);
- const b=new URLSearchParams(await req.text()),c=config();
+ const length=Number(req.headers.get('content-length'));if(!Number.isFinite(length)||length>20000)return page('Invalid request size','',413);
+ const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw),c=config();
  if(b.get('action')==='start'){
   await withDb(async sql=>{const rows=await sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`;if(rows.length)throw Error('Already connected')});
   return new Response(null,{status:303,headers:{Location:begin(c,token,b.get('allowNew')==='yes'),'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
