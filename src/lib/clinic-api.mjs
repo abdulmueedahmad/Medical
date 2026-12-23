@@ -684,7 +684,17 @@ export async function handle(req,action){try{
   return reply({ok:true});
  }
  if(action==='patients'&&method==='GET'){const s=await staff(req,db,['doctor']);const {items:rows,nextOffset}=await page(db,req,'patients');await audit(db,s.role,'list_patients','patients');return reply({patients:rows.map(({details,...r})=>({...r,...unseal(details)})),nextOffset})}
- if(action==='patient'&&method==='POST'){const s=await staff(req,db,['doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:text(b.notes,3000)})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
+ if(action==='patient'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);if(!await clinicLiveIntakeReady(db))fail(503,'New clinical records are not enabled yet');const p={id:id(),createdAt:now(),details:seal({name:text(b.name,160,true),phone:phone(b.phone),dob:date(b.dob),notes:s.role==='doctor'?text(b.notes,3000):''})};await db.insert('patients',p);await audit(db,s.role,'create_patient',p.id);return reply({id:p.id},201)}
+ if(action==='patient-edit'&&method==='POST'){
+  const s=await staff(req,db,['admin','doctor']);const patientId=text(b.patientId,80,true);
+  await db.queueTransaction(async tx=>{
+   const p=await tx.get('patients',patientId);if(!p||p.archivedAt)fail(404,'Active patient not found');
+   const details=unseal(p.details);
+   if(details.name!==b.expectedName||details.phone!==b.expectedPhone)fail(409,'Patient changed, refresh first');
+   if(!await tx.update('patients',patientId,{details:seal({...details,name:text(b.name,160,true),phone:phone(b.phone)})}))fail(409,'Patient changed, refresh first');
+   await audit(tx,s.role,'edit_patient_identity',patientId);
+  });return reply({ok:true});
+ }
  if(action==='link'&&method==='POST'){const s=await staff(req,db,['doctor']);const a=text(b.appointmentId,80,true),p=text(b.patientId,80,true);if(!await db.get('patients',p)||!await db.get('appointments',a))fail(404,'Patient or appointment not found');const row=await db.get('appointments',a);if(row.patientId&&row.patientId!==p)fail(409,'Already linked to a different patient');if(!await db.update('appointments',a,{patientId:p},{patientId:row.patientId||''}))fail(404,'Appointment not found');await audit(db,s.role,'link_patient',a);return reply({ok:true})}
 
  // Keep offline medical access disabled until device and browser tests are complete.
