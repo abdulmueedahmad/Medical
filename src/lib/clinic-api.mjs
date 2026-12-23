@@ -403,6 +403,13 @@ export async function handle(req,action){try{
    }
   }catch{/* D1 monitoring must not interrupt the existing clinic database dashboard. */}
 
+  d1Storage.percent=d1Storage.capacityBytes?Math.round(d1Storage.usedBytes/d1Storage.capacityBytes*1000)/10:null;
+  d1Storage.counts=null;d1Storage.lastSync=null;d1Storage.syncEnabled=process.env.CLINIC_D1_SYNC_ENABLED==='1';
+  if(d1Storage.status==='connected')try{
+   const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID)+'/d1/database/'+encodeURIComponent(process.env.CLOUDFLARE_DATABASE_ID)+'/query',{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({sql:"SELECT kind,COUNT(*) AS count,MAX(synced_at) AS last_sync FROM clinic_patient_replica GROUP BY kind"}),cache:'no-store',signal:AbortSignal.timeout(8000)});
+   const payload=await response.json();
+   if(response.ok&&payload.success&&payload.result?.[0]?.success){d1Storage.counts={patients:0,records:0};for(const row of payload.result[0].results){if(['patients','records'].includes(row.kind))d1Storage.counts[row.kind]=Number(row.count);if(row.last_sync&&(!d1Storage.lastSync||row.last_sync>d1Storage.lastSync))d1Storage.lastSync=row.last_sync;}}
+  }catch{}
   let driveConnection='not_connected',driveVerifiedAt=null;
   if(db.driveConnection){try{const d=await db.driveConnection();if(d){driveConnection='authorization_saved';driveVerifiedAt=new Date(d.verified_at).toISOString()}}catch{driveConnection='unavailable'}}
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
