@@ -389,11 +389,25 @@ export async function handle(req,action){try{
   await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
   await rate(db,req,'database-storage',20,60);
   const metrics=await db.storageMetrics(),raw=process.env.CLINIC_DATABASE_CAPACITY_BYTES||'';
+  let d1Storage={status:'unavailable',usedBytes:null,capacityBytes:null,availableBytes:null};
+  try {
+   const account=process.env.CLOUDFLARE_ACCOUNT_ID,database=process.env.CLOUDFLARE_DATABASE_ID,token=process.env.CLOUDFLARE_API_TOKEN;
+   if(account&&database&&token){
+    const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(account)+'/d1/database/'+encodeURIComponent(database),{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(8000)});
+    if(response.ok){
+     const payload=await response.json(),used=payload.result?.file_size;
+     const rawCapacity=process.env.CLINIC_D1_CAPACITY_BYTES||'';
+     const capacity=/^[1-9][0-9]{0,14}$/.test(rawCapacity)&&Number.isSafeInteger(Number(rawCapacity))?Number(rawCapacity):null;
+     if(payload.success&&Number.isSafeInteger(used)&&used>=0)d1Storage={status:'connected',usedBytes:used,capacityBytes:capacity,availableBytes:capacity===null?null:Math.max(0,capacity-used)};
+    }
+   }
+  }catch{/* D1 monitoring must not interrupt the existing clinic database dashboard. */}
+
   let driveConnection='not_connected',driveVerifiedAt=null;
   if(db.driveConnection){try{const d=await db.driveConnection();if(d){driveConnection='authorization_saved';driveVerifiedAt=new Date(d.verified_at).toISOString()}}catch{driveConnection='unavailable'}}
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
   const percent=capacity?Math.round(metrics.usedBytes/capacity*1000)/10:null;
-  return reply({driveConnection,driveVerifiedAt,usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
+  return reply({d1Storage,driveConnection,driveVerifiedAt,usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
  }
  // Sandbox setup only: saved credentials never authorize live collection.
  // Doctor-only, explicit sandbox transaction. Never activates live payments.
