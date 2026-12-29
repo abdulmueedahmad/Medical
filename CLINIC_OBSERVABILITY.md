@@ -1,0 +1,5 @@
+# Clinic reliability features
+- GET /api/health checks the existing database adapter using a synthetic nonpatient key (read-only query on hosted PostgreSQL), returns 200 or 503, and never returns patient data or credentials. Results are cached for 30 seconds per function instance and checks coalesce. The reported timestamp is the most recent check, not a guarantee of continuously available service.
+- Requests to /api/clinic/[action] and /api/health receive a server-generated x-request-id header and structured completion log (known operation, method, status, duration). Never put personal data in support requests; use the generated ID.
+- Friendly not-found and recoverable page-error UI. Booking, payment, clinical authorization, stored records, and the main site design are unchanged.
+- Run `node --test scripts/clinic-observability-test.mjs` to exercise privacy, timeouts, cache, HTTP statuses and response preservation with synthetic data. No database credentials or networks are needed. Production outage notifications are not configured by this feature.
