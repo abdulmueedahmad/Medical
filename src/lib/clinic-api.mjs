@@ -7,6 +7,7 @@ import {inquireJazzCashSandbox} from './clinic-jazzcash-inquiry.mjs';
 import {testJazzCashSandboxPurchase} from './clinic-jazzcash-purchase.mjs';
 import {createHash,createHmac,randomBytes,randomInt,scryptSync,timingSafeEqual,createCipheriv,createDecipheriv,createECDH} from 'node:crypto';
 import {store,id} from './clinic-store.mjs';
+import {config as driveConfig,driveMonitoring} from './clinic-google-drive.mjs';
 import {answerChat} from './clinic-chat.mjs';
 import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
 const now=()=>new Date().toISOString(), hash=s=>createHash('sha256').update(s).digest('hex');
@@ -385,6 +386,17 @@ export async function handle(req,action){try{
  }
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
+ if(action==='google-drive-monitoring'&&method==='GET'){
+  await staff(req,db,['doctor']);
+  await rate(db,req,'google-drive-monitoring',6,60);
+  const checkedAt=now();
+  if(!db.driveConnection)return reply({status:'unavailable',checkedAt});
+  let connection;try{connection=await db.driveConnection()}catch{return reply({status:'unavailable',checkedAt})}
+  if(!connection)return reply({status:'not_connected',checkedAt});
+  const verifiedAt=new Date(connection.verified_at).toISOString();
+  try{const metrics=await driveMonitoring(driveConfig(),connection);return reply({status:'connected',checkedAt,verifiedAt,...metrics,backupsEnabled:false})}
+  catch(e){const reason=['invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply({status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
+ }
  if(action==='database-storage'&&method==='GET'){
   await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
   await rate(db,req,'database-storage',20,60);

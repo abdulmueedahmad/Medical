@@ -1,7 +1,7 @@
 // Doctor-only setup; disabled unless explicitly enabled. No clinical records are accessed.
 import postgres from 'postgres';
 import {handle} from './clinic-api.mjs';
-import {config,origin,begin,readState,exchange,chooseFolder,smokeTest,protectToken} from './clinic-google-drive.mjs';
+import {config,origin,begin,readState,exchange,refresh,chooseFolder,encryptedRecoverySmokeTest,protectToken} from './clinic-google-drive.mjs';
 const path='/api/google-drive/callback';
 // Send origin only (never the OAuth query) so same-origin form POSTs retain their Origin header.
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'origin','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
@@ -40,7 +40,7 @@ export async function googleDriveSetup(req){
   stage='configuration'; config();
   stage='database-check'; const saved=await withDb(async sql=>sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`);
   if(saved.length)return page('Drive connection already recorded','<p>Existing authorization is preserved. Reconnection requires a reviewed reset procedure.</p>');
-  return page('Connect clinic Google Drive','<p>Only the selected or newly created clinic folder will be used. The connection test uses a synthetic text file, not patient data.</p>'+form(hidden('action','start')+'<label><input type="checkbox" name="allowNew" value="yes"> Create a new clinic-only folder if the configured folder is not accessible to this app</label><p><button type="submit">Authorize Google Drive</button></p>'));
+  return page('Connect clinic Google Drive','<p>Only the selected or newly created clinic folder will be used. The connection test uses a synthetic encrypted file, not patient data.</p>'+form(hidden('action','start')+'<label><input type="checkbox" name="allowNew" value="yes"> Create a new clinic-only folder if the configured folder is not accessible to this app</label><p><button type="submit">Authorize Google Drive</button></p>'));
  }
  if(req.method!=='POST'||req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Invalid request','<p>Use the clinic setup page.</p>',403);
  const token=await doctor(req);if(!token)return page('Doctor login required','<p>Sign in again and restart authorization.</p>',401);
@@ -54,9 +54,10 @@ export async function googleDriveSetup(req){
  if(b.get('action')!=='finish')return page('Invalid action','',400);
  stage='authorization-state'; const state=readState(c,b.get('state'),token);
  stage='google-token-exchange'; const t=await exchange(c,b.get('code'),state.verifier);
- stage='drive-folder'; const folder=await chooseFolder(c,t.access_token,state.allowNew);
- stage='drive-file-test'; await smokeTest(t.access_token,folder.id);
- stage='database-save'; await withDb(async sql=>{const rows=await sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${protectToken(c,t.refresh_token)},now()) ON CONFLICT(id) DO NOTHING RETURNING id`;if(rows.length!==1)throw Error('Existing authorization preserved')});
- return page('Google Drive test successful','<p>Create, read, rename and trash verified for a dummy file. Encrypted offline authorization saved. No patient data has been uploaded.</p><p>Authorized folder: '+esc(folder.id)+'</p><p>Automatic backups are not enabled by this test.</p>');
- }catch(e){const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?String(e.status):'';const reason=['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','redirect_uri_mismatch','token_endpoint_rejected','missing_refresh_token','missing_drive_scope'].includes(e?.safeReason)?e.safeReason:'';console.warn('Clinic Drive setup failed',stage,status,reason);return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+(reason?' — '+esc(reason):'')+'.</p><p>No patient records have been changed. Restart setup from the doctor dashboard. A failed test may leave a dummy file or newly created folder.</p>',503)}
+ stage='google-refresh-test'; const renewed=await refresh(c,t.refresh_token);
+ stage='drive-folder'; const folder=await chooseFolder(c,renewed.access_token,state.allowNew);
+ stage='drive-encrypted-recovery-test'; await encryptedRecoverySmokeTest(renewed.access_token,folder.id);
+ stage='database-save'; await withDb(async sql=>{const rows=await sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${protectToken(c,renewed.refresh_token||t.refresh_token)},now()) ON CONFLICT(id) DO NOTHING RETURNING id`;if(rows.length!==1)throw Error('Existing authorization preserved')});
+ return page('Google Drive test successful','<p>Token refresh and encrypted dummy upload, download, decryption, rename and trash verified. Encrypted offline authorization saved. No patient data has been uploaded.</p><p>Authorized folder: '+esc(folder.id)+'</p><p>Automatic backups are not enabled by this test.</p>');
+ }catch(e){const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?String(e.status):'';const reason=['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','redirect_uri_mismatch','token_endpoint_rejected','missing_refresh_token','missing_drive_scope'].includes(e?.safeReason)?e.safeReason:'';console.warn('Clinic Drive setup failed',stage,status,reason);return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+(reason?' — '+esc(reason):'')+'.</p><p>No patient records have been changed. Restart setup from the doctor dashboard. If the error is invalid_client, the OAuth client ID and secret must match the same Web application client in Google Cloud. A failed test may leave a dummy file or newly created folder.</p>',503)}
 }
