@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {config,begin,readState,protectToken,unprotectToken,chooseFolder,smokeTest,exchange} from '../src/lib/clinic-google-drive.mjs';
+import {config,begin,readState,protectToken,unprotectToken,chooseFolder,smokeTest,exchange,driveMonitoring,encryptedRecoverySmokeTest} from '../src/lib/clinic-google-drive.mjs';
 const c=config({GOOGLE_DRIVE_CLIENT_ID:'test.apps.googleusercontent.com',GOOGLE_DRIVE_CLIENT_SECRET:'dummy',GOOGLE_DRIVE_FOLDER_ID:'dummyfolder123',CLINIC_ENCRYPTION_KEY_V2:'a'.repeat(64)});
 const session='b'.repeat(64), t=1700000000000;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
@@ -33,4 +33,49 @@ test('synthetic file create, read, rename, trash',async()=>{
   if(calls===3){assert.equal(JSON.parse(opts.body).name,marker+'-verified.txt');return json({name:marker+'-verified.txt'})}
   assert.equal(JSON.parse(opts.body).trashed,true);return json({trashed:true});
  });assert.equal(calls,4);assert.deepEqual(result,{created:true,read:true,updated:true,trashed:true});
+});
+
+test('doctor monitoring uses saved folder and only quota metadata', async()=>{
+ const connection={folder_id:'authorizedfolder123',encrypted_refresh_token:protectToken(c,'fake-refresh')};
+ let calls=0;
+ const result=await driveMonitoring(c,connection,async(url,opts)=>{
+  calls++;
+  if(calls===1){assert.equal(url,'https://oauth2.googleapis.com/token');assert.equal(new URLSearchParams(opts.body).get('grant_type'),'refresh_token');return json({access_token:'fake'})}
+  if(calls===2){assert.ok(url.includes('/files/authorizedfolder123'));assert.equal(opts.headers.Authorization,'Bearer fake');return json({id:'authorizedfolder123',mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}})}
+  assert.ok(url.includes('/about?fields='));assert.equal(opts.headers.Authorization,'Bearer fake');
+  return json({storageQuota:{limit:'15000',usage:'4000',usageInDrive:'2500'},user:{emailAddress:'not returned'}});
+ });
+ assert.equal(calls,3);assert.deepEqual(result,{capacityBytes:15000,usedBytes:4000,driveUsedBytes:2500,availableBytes:11000});
+});
+test('monitoring exposes no guessed quota, rejects invalid stored folder and refresh errors',async()=>{
+ const connection={folder_id:'authorizedfolder123',encrypted_refresh_token:protectToken(c,'fake-refresh')};
+ let calls=0;const result=await driveMonitoring(c,connection,async(url,opts)=>++calls===1?json({access_token:'fake'}):calls===2?json({id:'authorizedfolder123',mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}}):json({storageQuota:{usage:'500'}}));
+ assert.equal(result.capacityBytes,null);assert.equal(result.availableBytes,null);
+ await assert.rejects(driveMonitoring(c,{...connection,folder_id:'invalid folder'},async()=>{throw Error('must not call')}));
+ await assert.rejects(driveMonitoring(c,connection,async()=>json({error:'invalid_client'},401)),e=>e.safeReason==='invalid_client');
+});
+test('encrypted synthetic file uploads ciphertext, recovers and trashes only the test object',async()=>{
+ let name,body,calls=0;
+ const result=await encryptedRecoverySmokeTest('fake','authorizedfolder123',async(url,opts)=>{
+  calls++;assert.equal(opts.headers.Authorization,'Bearer fake');
+  if(calls===1){
+   name=opts.body.match(/clinic-encrypted-recovery-test-[a-f0-9]{24}/)[0];
+   body=opts.body.match(/Content-Type: text\/plain\r\n\r\n([A-Za-z0-9_-]+)\r\n/)[1];
+   assert.ok(body.length>60);assert.doesNotMatch(opts.body,/"synthetic":true/);
+   assert.ok(opts.body.includes('authorizedfolder123'));
+   return json({id:'dummyfile123'});
+  }
+  if(calls===2){assert.ok(url.endsWith('?alt=media'));return new Response(body)}
+  if(calls===3){assert.equal(JSON.parse(opts.body).name,name+'-verified.enc');return json({name:name+'-verified.enc'})}
+  assert.equal(JSON.parse(opts.body).trashed,true);return json({trashed:true});
+ });
+ assert.equal(calls,4);assert.deepEqual(result,{encrypted:true,restored:true,cleaned:true});
+});
+test('encrypted recovery test fails closed on tampering and cleans up synthetic object',async()=>{
+ let calls=0;
+ await assert.rejects(encryptedRecoverySmokeTest('fake','authorizedfolder123',async(url,opts)=>{
+  calls++;if(calls===1)return json({id:'dummyfile123'});if(calls===2)return new Response('tampered');
+  assert.equal(JSON.parse(opts.body).trashed,true);return json({trashed:true});
+ }),/download mismatch/);
+ assert.equal(calls,3);
 });

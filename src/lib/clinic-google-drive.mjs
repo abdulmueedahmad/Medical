@@ -71,3 +71,59 @@ export async function smokeTest(access,folderId,request=fetch){
   return {created:true,read:true,updated:true,trashed:true};
  }finally{if(id){const r=await api(access,drive+'/files/'+encodeURIComponent(id)+'?fields=trashed',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})},request);if((await r.json()).trashed!==true)throw Error('Test cleanup not verified')}}
 }
+
+
+// Read-only, doctor-triggered aggregate monitoring. Retrieve only the saved clinic folder
+// and account storage quota, never Drive file contents, names, or unrelated folder data.
+const bytes=value=>typeof value==='string'&&/^[0-9]+$/.test(value)&&Number.isSafeInteger(Number(value))?Number(value):null;
+const folderIdValid=value=>typeof value==='string'&&/^[-_a-zA-Z0-9]{10,200}$/.test(value);
+export async function driveMonitoring(c,connection,request=fetch){
+ if(!connection||!folderIdValid(connection.folder_id))throw Error('Clinic backup folder unavailable');
+ const token=unprotectToken(c,connection.encrypted_refresh_token);
+ if(typeof token!=='string'||!token)throw Error('Invalid saved authorization');
+ const t=await refresh(c,token,request);
+ await chooseFolder({...c,folderId:connection.folder_id},t.access_token,false,request);
+ const r=await api(t.access_token,drive+'/about?fields='+encodeURIComponent('storageQuota(limit,usage,usageInDrive)'),{cache:'no-store'},request);
+ const q=(await r.json()).storageQuota||{};
+ const capacityBytes=bytes(q.limit),usedBytes=bytes(q.usage),driveUsedBytes=bytes(q.usageInDrive);
+ return {capacityBytes,usedBytes,driveUsedBytes,availableBytes:capacityBytes===null||usedBytes===null?null:Math.max(0,capacityBytes-usedBytes)};
+}
+
+// Synthetic encrypted backup/recovery rehearsal. A random test-only key is kept in
+// memory, never uploaded. The dummy ciphertext is downloaded and authenticated before
+// cleanup. This proves Drive transport and decryption, not restoration of patient data.
+export async function encryptedRecoverySmokeTest(access,folderId,request=fetch){
+ if(!folderIdValid(folderId))throw Error('Invalid clinic backup folder');
+ const name='clinic-encrypted-recovery-test-'+randomBytes(12).toString('hex');
+ const payload=JSON.stringify({synthetic:true,marker:randomBytes(32).toString('hex')});
+ const key=randomBytes(32),iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',key,iv);
+ cipher.setAAD(Buffer.from('clinic-drive-recovery-test-v1'));
+ const encrypted=Buffer.concat([cipher.update(payload,'utf8'),cipher.final()]);
+ const envelope=Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url');
+ const boundary='clinic_'+randomBytes(12).toString('hex');
+ let id;
+ try{
+  const meta=JSON.stringify({name:name+'.enc',parents:[folderId],mimeType:'text/plain',appProperties:{clinicBackupType:'synthetic-recovery-test'}});
+  const body='--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+meta+'\r\n--'+boundary+'\r\nContent-Type: text/plain\r\n\r\n'+envelope+'\r\n--'+boundary+'--\r\n';
+  const r=await api(access,upload+'?uploadType=multipart&fields=id',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+boundary},body},request);
+  id=(await r.json()).id;
+  if(!folderIdValid(id))throw Error('Encrypted test upload not verified');
+  const file=drive+'/files/'+encodeURIComponent(id);
+  const got=await api(access,file+'?alt=media',{},request);
+  const downloaded=await got.text();
+  if(downloaded!==envelope)throw Error('Encrypted test download mismatch');
+  const b=Buffer.from(downloaded,'base64url'),d=createDecipheriv('aes-256-gcm',key,b.subarray(0,12));
+  d.setAAD(Buffer.from('clinic-drive-recovery-test-v1'));d.setAuthTag(b.subarray(12,28));
+  const restored=Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8');
+  if(restored!==payload)throw Error('Synthetic recovery mismatch');
+  const renamed=await api(access,file+'?fields=id,name',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name+'-verified.enc'})},request);
+  if((await renamed.json()).name!==name+'-verified.enc')throw Error('Synthetic rename not verified');
+  return {encrypted:true,restored:true,cleaned:true};
+ }finally{
+  key.fill(0);
+  if(folderIdValid(id)){
+   const result=await api(access,drive+'/files/'+encodeURIComponent(id)+'?fields=trashed',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})},request);
+   if((await result.json()).trashed!==true)throw Error('Synthetic test cleanup not verified');
+  }
+ }
+}
