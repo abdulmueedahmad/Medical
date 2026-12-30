@@ -61,7 +61,7 @@ const ServiceSelection = () => {
         'Specialist consultations',
         'Immediate treatment if required'
       ],
-      availability: 'Mon-Sat: 4 PM - 8 PM',
+      availability: 'Mon–Fri: 4–8 PM; Sat: 4–6 PM',
       color: 'purple'
     }
   ];
@@ -179,3 +179,4 @@ const ServiceSelection = () => {
 };
 
 export default ServiceSelection;
+

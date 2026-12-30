@@ -22,7 +22,7 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What are your operating hours?",
-          answer: "We operate 24/7 for emergency services. Our regular consultation hours are Monday-Friday 4 PM to 9 PM, Saturday 4 PM to 6 PM. Emergency services are always available."
+          answer: "We operate 24/7 for emergency services. Our regular consultation hours are Monday–Friday 4 PM to 8 PM, Saturday 4 PM to 6 PM. Sunday is closed for routine consultations. Emergency services are always available."
         },
         
         {
@@ -191,3 +191,4 @@ const ContactFAQ = () => {
 };
 
 export default ContactFAQ;
+

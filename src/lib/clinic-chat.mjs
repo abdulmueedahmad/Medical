@@ -52,7 +52,7 @@ export function answerChat(message, _consent = false) {
     return say('The website lists tonsillectomy, septoplasty, rhinoplasty, tympanoplasty, bronchoscopy, esophagoscopy, sinus and thyroglossal cyst surgery, and submandibular gland excision. Call 0335 6372826 to confirm availability.');
   if (fees) return say('The website lists PKR 2,000 for a clinic appointment. Call 0335 6372826 to confirm the current fee.','Website par clinic appointment ki fee PKR 2,000 hai. Current fee confirm karne ke liye 0335 6372826 par call karein.');
   if (/\b(hours?|timings?|opening|closing|open today|available today|clinic (?:open|time)|kab|waqt)\b|اوقات|ٹائمنگ|وقت|समय|टाइमिंग/i.test(q))
-    return say('The website lists Monday to Saturday, 4 PM to 8 PM. Call 0335 6372826 to confirm before visiting.','Website ke mutabiq Monday se Saturday, 4 PM se 8 PM. Aane se pehle 0335 6372826 par confirm karein.');
+    return say('The website lists Monday to Friday, 4 PM to 8 PM; Saturday, 4 PM to 6 PM; Sunday closed. Call 0335 6372826 to confirm before visiting.','Website ke mutabiq Monday se Friday 4 PM se 8 PM; Saturday 4 PM se 6 PM; Sunday band. Aane se pehle 0335 6372826 par confirm karein.');
   if (/\b(location|address|where.{0,20}clinic|clinic.{0,20}(?:where|kahan|kidhar)|kahan.{0,20}clinic|directions|located|pata)\b|پتہ|کہاں|پتا|पता|कहाँ/i.test(q))
     return say('Shop No. 53, Alam Sher Plaza, Nishtar Road, Lalazar Colony, Multan.');
   if (/\b(phone|contact|whatsapp|number|rabta|mobile)\b|رابطہ|فون|نمبر|संपर्क|फोन|नंबर/i.test(q))
@@ -71,3 +71,4 @@ export function answerChat(message, _consent = false) {
     return say('Throat symptoms can have several causes. Arrange an ENT assessment if symptoms persist or worsen.','Gale ka masla barqarar rahe ya barhe to ENT doctor se check karwayein.');
   return say('I can help with clinic details and general ENT information. Could you ask about a specific symptom, appointment, fee or service?','Main clinic aur ENT ke bare mein madad kar sakta hoon. Aap kis masle, appointment, fee ya service ke bare mein poochna chahte hain?');
 }
+

@@ -7,7 +7,7 @@
     "build": "node scripts/build-clinic-icons.mjs && node scripts/build-clinic-offline.mjs && next build --webpack",
     "start": "next start",
     "clinic:setup": "node scripts/clinic-setup.mjs",
-    "clinic:test": "node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs",
+    "clinic:test": "node --test scripts/clinic-test.mjs scripts/clinic-offline-test.mjs scripts/clinic-hours-test.mjs",
     "clinic:backup": "node scripts/clinic-backup.mjs",
     "clinic:backup:postgres": "node scripts/clinic-postgres-backup.mjs",
     "clinic:backup:health": "node scripts/clinic-backup-health.mjs",
@@ -46,3 +46,4 @@
     "typescript": "^5"
   }
 }
+

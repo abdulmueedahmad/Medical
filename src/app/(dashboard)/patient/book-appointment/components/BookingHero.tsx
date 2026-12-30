@@ -32,7 +32,7 @@ const BookingHero = () => {
     },
     {
       icon: ClockIcon,
-      title: "Mon to Sat:\n4 PM to 8 PM",
+      title: "Mon–Fri: 4–8 PM\nSat: 4–6 PM",
       subtitle: "Availability",
       color: "green"
     },
@@ -208,3 +208,4 @@ const BookingHero = () => {
 };
 
 export default BookingHero;
+

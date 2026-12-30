@@ -15,6 +15,17 @@ const future='2099-01-01';
 test('clinic security and persistence workflow',async t=>{
 await t.test('anonymous blocked, origin check and login',async()=>{assert.equal((await req('appointments')).status,401);assert.equal((await req('history','GET',undefined,'','?patientId=abc')).status,401);assert.equal((await req('login','POST',{role:'admin',password:'admin-test-pass'},'','','https://evil.example')).status,403);assert.equal((await req('login','POST',{role:'admin',password:'wrong'})).status,401);admin=await signIn(req,'admin');doctor=await signIn(req,'doctor');assert.ok(admin&&doctor);});
 await t.test('booking persisted before WhatsApp and admin cannot read private symptoms',async()=>{const payload={firstName:'Test',lastName:'Patient',phone:'03001234567',email:'example@example.org',preferredDate:future,preferredTime:'04:00 PM',service:'Clinic Appointment',symptoms:'PRIVATE_TEST_SYMPTOM',consent:true};assert.equal((await req('book','POST',{...payload,consent:false})).status,400);const a=await req('book','POST',payload);assert.equal(a.status,201);appointmentId=a.data.id;const list=await req('appointments','GET',undefined,admin);assert.equal(list.data.appointments[0].status,'pending');assert.ok(!JSON.stringify(list.data).includes('PRIVATE_TEST_SYMPTOM'));assert.ok(!('clinical' in list.data.appointments[0]));const d=await req('appointments','GET',undefined,doctor);assert.equal(d.data.appointments[0].symptoms,'PRIVATE_TEST_SYMPTOM');});
+await t.test('bookings and staff confirmations reject closed dates and hours',async()=>{
+ const data={firstName:'Synthetic',lastName:'Hours',phone:'03009993333',consent:true,service:'Clinic appointment'};
+ for(const [preferredDate,preferredTime] of [['2099-01-01','12:00 PM'],['2099-01-01','08:30 PM'],['2099-01-03','06:30 PM'],['2099-01-04','04:00 PM']]){
+  const r=await handle(new Request('http://localhost:3000/api/clinic/book',{method:'POST',headers:{origin:'http://localhost:3000','Content-Type':'application/json','x-real-ip':'192.0.2.45'},body:JSON.stringify({...data,preferredDate,preferredTime})}),'book');
+  assert.equal(r.status,400);assert.match((await r.json()).error,/clinic hours/);
+ }
+ for(const [date,time] of [['2099-01-01','12:00'],['2099-01-03','18:30'],['2099-01-04','16:00']]){
+  const r=await req('approve','POST',{id:appointmentId,status:'approved',date,time},doctor);assert.equal(r.status,400);assert.match(r.data.error,/clinic hours/);
+ }
+ const list=await req('appointments','GET',undefined,admin);assert.equal(list.data.appointments.length,1);assert.equal(list.data.appointments[0].status,'pending');
+});
 await t.test('doctor and admin can approve; duplicate slot rejected',async()=>{const a={id:appointmentId,status:'approved',date:future,time:'16:00'};assert.equal((await req('approve','POST',a,doctor)).status,200);assert.equal((await req('approve','POST',a,admin)).status,200);const second=await req('book','POST',{firstName:'Second',lastName:'Patient',phone:'03001234568',consent:true});assert.equal(second.status,201);assert.equal((await req('approve','POST',{...a,id:second.data.id},admin)).status,409)});
 
 // Synthetic offline requests never use production patient data.
@@ -242,3 +253,4 @@ test('invitation role, digest and expiry validation',async()=>{
 });
 
 test('phone proof rejects wrong phase, role, credential and expiration',async()=>{const {issuePhoneProof,validPhoneProof}=await import('../src/lib/clinic-api.mjs');const now=Date.now(),to='+923001111111',proof=issuePhoneProof('admin','setup','pending',to,null,now);assert.ok(validPhoneProof(proof,'admin','setup','pending',to,null,now));assert.equal(validPhoneProof(proof,'admin','setup','verified',to,null,now),false);assert.equal(validPhoneProof(proof,'doctor','setup','pending',to,null,now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,'changed',now),false);assert.equal(validPhoneProof(proof,'admin','setup','pending',to,null,now+600000),false);});
+

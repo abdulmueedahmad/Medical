@@ -111,7 +111,7 @@ const ComprehensiveClinicalCarePage = () => {
                       <UserGroupIcon className="w-6 h-6 text-purple-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Available</p>
-                    <p className="text-xl font-bold text-purple-600">Mon-Sat, 4 PM - 8 PM</p>
+                    <p className="text-xl font-bold text-purple-600">Mon–Fri: 4–8 PM; Sat: 4–6 PM</p>
                   </div>
                 </div>
               </div>
@@ -209,3 +209,4 @@ const ComprehensiveClinicalCarePage = () => {
 };
 
 export default ComprehensiveClinicalCarePage;
+
