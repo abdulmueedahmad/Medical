@@ -16,12 +16,18 @@ export function config(env=process.env){
 function derive(c,label){return createHmac('sha256',Buffer.from(c.key,'hex')).update('clinic-drive-v1:'+label).digest()}
 function seal(c,label,obj){const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',derive(c,label),iv);cipher.setAAD(Buffer.from(label));const enc=Buffer.concat([cipher.update(JSON.stringify(obj)),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),enc]).toString('base64url')}
 function open(c,label,value){if(typeof value!=='string'||value.length>8192||!/^[-_a-zA-Z0-9]+$/.test(value))throw Error('Invalid encrypted value');const b=Buffer.from(value,'base64url');if(b.length<29)throw Error('Invalid encrypted value');const d=createDecipheriv('aes-256-gcm',derive(c,label),b.subarray(0,12));d.setAAD(Buffer.from(label));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString())}
-export function begin(c,session,allowNew=false,now=Date.now(),folderMode){
+export function normalizeDriveEmail(value){
+ const email=typeof value==='string'?value.trim().toLowerCase():'';
+ return email.length<=254&&/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email)?email:null;
+}
+export function begin(c,session,allowNew=false,now=Date.now(),folderMode,account){
+ if(account&&(!normalizeDriveEmail(account.email)||!(account.revision===null||typeof account.revision==='string'&&account.revision.length<=100)||folderMode!=='new'))throw Error('Invalid account selection');
+
  if(typeof session!=='string'||!/^\w{64}$/.test(session))throw Error('Staff login required');
  const verifier=randomBytes(48).toString('base64url');
- const state=seal(c,'oauth-state',{session:hash(session),verifier,exp:now+600000,allowNew:allowNew===true,...(folderMode==='new'||folderMode==='configured'?{folderMode}:{})});
+ const state=seal(c,'oauth-state',{session:hash(session),verifier,exp:now+600000,allowNew:allowNew===true,...(folderMode==='new'||folderMode==='configured'?{folderMode}:{}),...(account?{account:{email:normalizeDriveEmail(account.email),revision:account.revision}}:{})});
  const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
- u.search=new URLSearchParams({client_id:c.clientId,redirect_uri:redirectUri,response_type:'code',scope,access_type:'offline',prompt:'consent',state,code_challenge:hash(verifier),code_challenge_method:'S256'}).toString();
+ u.search=new URLSearchParams({client_id:c.clientId,redirect_uri:redirectUri,response_type:'code',scope,access_type:'offline',prompt:'select_account consent',state,code_challenge:hash(verifier),code_challenge_method:'S256'}).toString();
  return u.toString();
 }
 export function readState(c,state,session,now=Date.now()){
@@ -29,6 +35,7 @@ export function readState(c,state,session,now=Date.now()){
  const s=open(c,'oauth-state',state);
  if(!eq(s.session,hash(session))||!Number.isSafeInteger(s.exp)||s.exp<=now||s.exp>now+600000||!/^[-_a-zA-Z0-9]{64}$/.test(s.verifier))throw Error('Invalid or expired authorization');
  if(s.folderMode!==undefined&&!['new','configured'].includes(s.folderMode))throw Error('Invalid folder selection');
+ if(s.account&&(!normalizeDriveEmail(s.account.email)||s.account.email!==normalizeDriveEmail(s.account.email)||!(s.account.revision===null||typeof s.account.revision==='string'&&s.account.revision.length<=100)||s.folderMode!=='new'))throw Error('Invalid account selection');
  return s;
 }
 async function tokenRequest(c,params,request=fetch){
@@ -44,8 +51,9 @@ export async function exchange(c,code,verifier,request=fetch){
  return t;
 }
 export async function refresh(c,refreshToken,request=fetch){return tokenRequest(c,{grant_type:'refresh_token',refresh_token:refreshToken},request)}
-export const protectToken=(c,t)=>seal(c,'refresh-token',{token:t});
+export const protectToken=(c,t,email)=>seal(c,'refresh-token',{token:t,...(normalizeDriveEmail(email)?{accountEmail:normalizeDriveEmail(email)}:{})});
 export const unprotectToken=(c,t)=>open(c,'refresh-token',t).token;
+export const authorizedDriveEmail=(c,t)=>normalizeDriveEmail(open(c,'refresh-token',t).accountEmail);
 // Return only documented, non-secret error reason codes. Never print Google's raw
 // message (which can include account identifiers, URLs or file identifiers).
 const driveReasons=new Set(['appNotAuthorizedToFile','insufficientFilePermissions','notFound','forbidden','accessNotConfigured','serviceDisabled','SERVICE_DISABLED','API_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions','authError','domainPolicy','storageQuotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded','teamDriveMembershipRequired','PERMISSION_DENIED','configured_folder_not_writable']);
@@ -58,6 +66,15 @@ export function safeDriveReason(payload){
 async function api(access,url,opts={},request=fetch){
  const r=await request(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+access},redirect:'error',signal:AbortSignal.timeout(12000)});
  if(!r.ok){const payload=await r.json().catch(()=>({}));const e=Error('Drive request failed');e.status=r.status;e.safeReason=safeDriveReason(payload);throw e}return r;
+}
+// Verify the current Google's authenticated account before creating or accessing a folder.
+export async function verifyDriveAccount(access,expectedEmail,request=fetch){
+ const expected=normalizeDriveEmail(expectedEmail);
+ if(!expected)throw Error('Clinic Google email required');
+ const r=await api(access,drive+'/about?fields='+encodeURIComponent('user(emailAddress,me)'),{cache:'no-store'},request);
+ const user=(await r.json()).user;
+ if(user?.me!==true||normalizeDriveEmail(user.emailAddress)!==expected){const e=Error('Selected Google account does not match');e.safeReason='account_mismatch';throw e}
+ return expected;
 }
 const fields='id,mimeType,trashed,capabilities(canAddChildren)';
 export async function createClinicFolder(access,request=fetch){
@@ -103,14 +120,18 @@ const bytes=value=>typeof value==='string'&&/^[0-9]+$/.test(value)&&Number.isSaf
 const folderIdValid=value=>typeof value==='string'&&/^[-_a-zA-Z0-9]{10,200}$/.test(value);
 export async function driveMonitoring(c,connection,request=fetch){
  if(!connection||!folderIdValid(connection.folder_id))throw Error('Clinic backup folder unavailable');
+ // Legacy authorizations lack verified account consent. Do not contact those accounts.
+ const accountEmail=authorizedDriveEmail(c,connection.encrypted_refresh_token);
+ if(!accountEmail){const e=Error('Dedicated clinic account must be verified');e.safeReason='account_verification_required';throw e}
  const token=unprotectToken(c,connection.encrypted_refresh_token);
  if(typeof token!=='string'||!token)throw Error('Invalid saved authorization');
  const t=await refresh(c,token,request);
+ await verifyDriveAccount(t.access_token,accountEmail,request);
  await chooseFolder({...c,folderId:connection.folder_id},t.access_token,false,request);
  const r=await api(t.access_token,drive+'/about?fields='+encodeURIComponent('storageQuota(limit,usage,usageInDrive)'),{cache:'no-store'},request);
  const q=(await r.json()).storageQuota||{};
  const capacityBytes=bytes(q.limit),usedBytes=bytes(q.usage),driveUsedBytes=bytes(q.usageInDrive);
- return {capacityBytes,usedBytes,driveUsedBytes,availableBytes:capacityBytes===null||usedBytes===null?null:Math.max(0,capacityBytes-usedBytes)};
+ return {accountEmail,capacityBytes,usedBytes,driveUsedBytes,availableBytes:capacityBytes===null||usedBytes===null?null:Math.max(0,capacityBytes-usedBytes)};
 }
 
 // Synthetic encrypted backup/recovery rehearsal. A random test-only key is kept in
@@ -151,3 +172,4 @@ export async function encryptedRecoverySmokeTest(access,folderId,request=fetch){
   }
  }
 }
+
