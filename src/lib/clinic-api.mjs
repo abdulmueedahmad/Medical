@@ -1,4 +1,5 @@
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
+import {maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
 import {answerClinicWithAI} from './clinic-chat-ai.mjs';
@@ -397,6 +398,17 @@ export async function handle(req,action){try{
   const verifiedAt=new Date(connection.verified_at).toISOString();
   try{const metrics=await driveMonitoring(driveConfig(),connection);return reply({status:'connected',checkedAt,verifiedAt,...metrics,backupsEnabled:false})}
   catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply({status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
+ }
+ // Capacity maintenance never deletes appointments, patients, medical history,
+ // payment data, or audit records; it is separate from clinical archival.
+ if(action==='database-maintenance'&&(method==='GET'||method==='POST')){
+  await staff(req,db,['doctor']);
+  if(!db.maintenancePreview||!db.maintenanceReclaim)fail(503,'Database maintenance requires PostgreSQL');
+  await rate(db,req,'database-maintenance',10,60);
+  if(method==='GET')return reply(await db.maintenancePreview());
+  if(b.confirm!=='RECLAIM_EXPIRED_TECHNICAL_ONLY')fail(400,'Confirm expired technical entries only');
+  if(!maintenanceCutoffValid(b.cutoff))fail(409,'Cleanup preview expired. Preview again before confirming.');
+  return reply(await db.maintenanceReclaim(b.cutoff));
  }
  if(action==='database-storage'&&method==='GET'){
   await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');

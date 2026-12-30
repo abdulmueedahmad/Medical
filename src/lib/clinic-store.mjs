@@ -2,6 +2,7 @@ import {liveGatewayLedger} from './clinic-gateway-live-ledger.mjs';
 import {liveGatewayCredentials} from './clinic-gateway-live-credentials.mjs';
 import {paymentNotificationOutbox} from './clinic-payment-notifications.mjs';
 import {previewGatewayLedger} from './clinic-gateway-preview-ledger.mjs';
+import {previewTechnicalMaintenance,reclaimTechnicalMaintenance} from './clinic-database-maintenance.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -64,6 +65,8 @@ async function connectPostgres(){
   const counts=await sql`SELECT kind,count(*)::text AS count FROM public.clinic_items GROUP BY kind`;
   return {usedBytes:Number(size.bytes),itemBytes:Number(size.item_bytes),counts:Object.fromEntries(counts.map(r=>[r.kind,Number(r.count)]))};
  };
+ root.maintenancePreview=()=>previewTechnicalMaintenance(sql);
+ root.maintenanceReclaim=cutoff=>reclaimTechnicalMaintenance(sql,cutoff);
  if(process.env.VERCEL_ENV==='preview')root.gatewayPreviewLedger=previewGatewayLedger(sql);
  root.gatewayPreviewLoad=async(provider)=>{const [r]=await sql`SELECT encrypted_credentials FROM public.clinic_gateway_preview_config WHERE provider=${provider}`;return r?.encrypted_credentials??null};
  root.gatewayPreviewList=async()=>sql`SELECT provider,updated_at AS "updatedAt" FROM public.clinic_gateway_preview_config ORDER BY provider`;
