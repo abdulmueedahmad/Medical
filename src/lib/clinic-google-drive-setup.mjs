@@ -1,7 +1,7 @@
 // Doctor-only setup; disabled unless explicitly enabled. No clinical records are accessed.
 import postgres from 'postgres';
 import {handle} from './clinic-api.mjs';
-import {config,origin,begin,readState,exchange,refresh,chooseFolder,encryptedRecoverySmokeTest,protectToken} from './clinic-google-drive.mjs';
+import {config,origin,begin,readState,exchange,refresh,chooseFolder,createClinicFolder,encryptedRecoverySmokeTest,protectToken} from './clinic-google-drive.mjs';
 const path='/api/google-drive/callback';
 // Send origin only (never the OAuth query) so same-origin form POSTs retain their Origin header.
 const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Referrer-Policy':'origin','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
@@ -40,7 +40,7 @@ export async function googleDriveSetup(req){
   stage='configuration'; config();
   stage='database-check'; const saved=await withDb(async sql=>sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`);
   if(saved.length)return page('Drive connection already recorded','<p>Existing authorization is preserved. Reconnection requires a reviewed reset procedure.</p>');
-  return page('Connect clinic Google Drive','<p>Only the selected or newly created clinic folder will be used. The connection test uses a synthetic encrypted file, not patient data.</p>'+form(hidden('action','start')+'<label><input type="checkbox" name="allowNew" value="yes"> Create a new clinic-only folder if the configured folder is not accessible to this app</label><p><button type="submit">Authorize Google Drive</button></p>'));
+  return page('Connect clinic Google Drive','<p>Only the selected or newly created clinic folder will be used. The connection test uses a synthetic encrypted file, not patient data.</p>'+form(hidden('action','start')+'<fieldset><legend>Choose backup folder</legend><p><label><input type="radio" name="folderMode" value="new" required> Create a new clinic-only folder (recommended if the previous setup returned HTTP 403)</label></p><p><label><input type="radio" name="folderMode" value="configured" required> Use the existing configured folder (must already be authorized for this app)</label></p></fieldset><p>New folder setup creates a separate folder in your Google Drive and tests only encrypted dummy data. It does not access, change or remove any existing folder.</p><p><button type="submit">Authorize Google Drive</button></p>'));
  }
  if(req.method!=='POST'||req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Invalid request','<p>Use the clinic setup page.</p>',403);
  const token=await doctor(req);if(!token)return page('Doctor login required','<p>Sign in again and restart authorization.</p>',401);
@@ -48,16 +48,33 @@ export async function googleDriveSetup(req){
  stage='form-read'; const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw);stage='configuration';const c=config();
  if(b.get('action')==='start'){
   stage='database-check'; await withDb(async sql=>{const rows=await sql`SELECT id FROM public.clinic_google_drive_connection WHERE id=1`;if(rows.length)throw Error('Already connected')});
-  stage='authorization-start'; const authUrl=begin(c,token,b.get('allowNew')==='yes');
+  stage='authorization-start'; const folderMode=b.get('folderMode');
+  if(folderMode!=='new'&&folderMode!=='configured')return page('Choose a backup folder','<p>Restart setup and select a folder option.</p><p><a href="'+path+'">Restart setup</a></p>',400);
+  const authUrl=begin(c,token,false,Date.now(),folderMode);
   return page('Continue to Google', '<p>Google will ask you to authorize limited access to clinic backup storage.</p><p><a rel="noreferrer" href="'+esc(authUrl)+'">Continue with Google</a></p>');
  }
  if(b.get('action')!=='finish')return page('Invalid action','',400);
  stage='authorization-state'; const state=readState(c,b.get('state'),token);
  stage='google-token-exchange'; const t=await exchange(c,b.get('code'),state.verifier);
  stage='google-refresh-test'; const renewed=await refresh(c,t.refresh_token);
- stage='drive-folder'; const folder=await chooseFolder(c,renewed.access_token,state.allowNew);
+ stage=state.folderMode==='new'?'drive-folder-create':'drive-folder-access';
+ const folder=state.folderMode==='new'?await createClinicFolder(renewed.access_token):await chooseFolder(c,renewed.access_token,state.folderMode===undefined&&state.allowNew===true);
  stage='drive-encrypted-recovery-test'; await encryptedRecoverySmokeTest(renewed.access_token,folder.id);
  stage='database-save'; await withDb(async sql=>{const rows=await sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${protectToken(c,renewed.refresh_token||t.refresh_token)},now()) ON CONFLICT(id) DO NOTHING RETURNING id`;if(rows.length!==1)throw Error('Existing authorization preserved')});
  return page('Google Drive test successful','<p>Token refresh and encrypted dummy upload, download, decryption, rename and trash verified. Encrypted offline authorization saved. No patient data has been uploaded.</p><p>Authorized folder: '+esc(folder.id)+'</p><p>Automatic backups are not enabled by this test.</p>');
- }catch(e){const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?String(e.status):'';const reason=['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','redirect_uri_mismatch','token_endpoint_rejected','missing_refresh_token','missing_drive_scope'].includes(e?.safeReason)?e.safeReason:'';console.warn('Clinic Drive setup failed',stage,status,reason);return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+(reason?' — '+esc(reason):'')+'.</p><p>No patient records have been changed. Restart setup from the doctor dashboard. If the error is invalid_client, the OAuth client ID and secret must match the same Web application client in Google Cloud. A failed test may leave a dummy file or newly created folder.</p>',503)}
+ }catch(e){
+  const status=Number.isInteger(e?.status)&&e.status>=400&&e.status<=599?String(e.status):'';
+  const reason=['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_scope','access_denied','redirect_uri_mismatch','token_endpoint_rejected','missing_refresh_token','missing_drive_scope','appNotAuthorizedToFile','insufficientFilePermissions','notFound','forbidden','accessNotConfigured','serviceDisabled','SERVICE_DISABLED','API_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions','authError','domainPolicy','storageQuotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded','teamDriveMembershipRequired','PERMISSION_DENIED','configured_folder_not_writable','drive_request_rejected'].includes(e?.safeReason)?e.safeReason:'';
+  console.warn('Clinic Drive setup failed',stage,status,reason);
+  let advice='Restart setup from the doctor dashboard.';
+  if(['accessNotConfigured','serviceDisabled','SERVICE_DISABLED','API_DISABLED'].includes(reason))advice='The Google Drive API is disabled or has not been enabled for this OAuth project. Enable Google Drive API in the same Google Cloud project, then retry.';
+  else if(['appNotAuthorizedToFile','insufficientFilePermissions','notFound','configured_folder_not_writable'].includes(reason)||stage==='drive-folder-access'&&status==='404')advice='The app cannot access the old folder. Restart setup and select Create a new clinic-only folder. Your existing Drive files will be left unchanged.';
+  else if(['ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions','invalid_scope','missing_drive_scope'].includes(reason))advice='Google did not grant the required drive.file permission. Restart authorization and allow this limited access.';
+  else if(reason==='storageQuotaExceeded')advice='The Google account has no available storage. Check the account quota before retrying; no paid service is required by this setup.';
+  else if(reason==='domainPolicy')advice='Google Workspace policy blocked Drive access. The account administrator must allow this app.';
+  else if(reason==='invalid_client')advice='Verify that the OAuth client ID and secret belong to the same Web application client in Google Cloud.';
+  else if(stage==='drive-folder-access'&&status==='403')advice='Google denied access to the configured folder. Restart setup and choose the new clinic-only folder option, or review the Drive API settings.';
+  else if(stage==='drive-folder-create'&&status==='403')advice='Google denied creation of a new folder. Check that Google Drive API is enabled and limited drive.file permission is granted for this account.';
+  return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+(reason?' — '+esc(reason):'')+'.</p><p>'+esc(advice)+'</p><p>No patient records have been changed. A failed test may leave a dummy file or newly created folder.</p><p><a href="'+path+'">Restart Google Drive setup</a></p>',503);
+ }
 }
