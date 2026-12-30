@@ -69,19 +69,33 @@
   const node=document.getElementById('offline-booking-status');if(!node)return;
   const form=document.getElementById('offline-booking-form'),dismissBtn=document.getElementById('offline-booking-dismiss');
   try{const state=await status();if(form)form.hidden=!!state;if(dismissBtn)dismissBtn.hidden=!state||state.state==='pending';
-   node.textContent=!state?'No pending request.':state.state==='pending'?'Saved securely on this device. NOT received by the clinic yet. Reconnect to send.':state.state==='received'?'Received by clinic. Queue #'+state.receipt.queueNumber+'. Reference: '+state.receipt.id+'. Await clinic confirmation.'+(state.receipt.dateNeedsConfirmation?' Your preferred date passed; the clinic will arrange a new time.':''):state.error;
+   node.textContent=!state?'No pending request.':state.state==='pending'?'Saved securely on this device. NOT received by the clinic yet. Reconnect to send.':state.state==='received'?'Received by clinic. Queue #'+state.receipt.queueNumber+'. Reference: '+state.receipt.id+'. Await clinic confirmation.'+(state.receipt.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):state.error;
   }catch{node.textContent='Offline storage unavailable. Call the clinic.';if(form)form.hidden=true;}
  }
- function setup(){
+ async function setup(){
   const form=document.getElementById('offline-booking-form');if(!form)return;
+  form.addEventListener('submit',e=>e.preventDefault());
+  const date=form.elements.namedItem('preferredDate'),time=form.elements.namedItem('preferredTime'),submit=form.querySelector('button[type=submit]');
+  let hours;
+  try{hours=await import('/clinic-offline-assets/clinic-hours.mjs')}
+  catch{document.getElementById('offline-booking-status').textContent='Opening hours unavailable offline. Reconnect or call the clinic.';return}
+  date.min=hours.clinicToday();
+  function refreshSlots(){
+   const previous=time.value,slots=hours.clinicTimeSlots(date.value,new Date());
+   time.replaceChildren(new Option(slots.length?'Select time slot':date.value?(hours.clinicDay(date.value)===0?'Sunday — Clinic closed':'No remaining slots — choose another date'):'Select date first',''),...slots.map(v=>new Option(v,v)));
+   if(slots.includes(previous))time.value=previous;
+   time.disabled=slots.length===0;submit.disabled=slots.length===0;
+  }
+  date.addEventListener('change',refreshSlots);refreshSlots();
   window.addEventListener('clinic-offline-booking-change',render);
   document.getElementById('offline-booking-dismiss')?.addEventListener('click',()=>{if(confirm('Remove this local receipt or failed request? Contact the clinic before submitting again.'))dismiss().catch(()=>{})});
   document.getElementById('offline-booking-retry')?.addEventListener('click',()=>flush().catch(()=>{document.getElementById('offline-booking-status').textContent='Not sent yet. Check your connection and try again.'}));
   form.addEventListener('submit',async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form)),submit=form.querySelector('button[type=submit]');submit.disabled=true;
-   try{await queue({...data,service:'Clinic appointment',urgency:'routine',consent:data.consent==='on'});form.reset();await render();}
+   try{if(!hours.isFutureClinicAppointmentTime(data.preferredDate,data.preferredTime))throw Error('Choose a future checkup time during clinic hours. '+hours.CLINIC_HOURS_TEXT);await queue({...data,service:'Clinic appointment',urgency:'routine',consent:data.consent==='on'});form.reset();refreshSlots();await render();}
    catch(e){document.getElementById('offline-booking-status').textContent=e.message;}
-   finally{submit.disabled=false;}
+   finally{refreshSlots();}
   });render();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',setup);else setup();
 })(globalThis);
+

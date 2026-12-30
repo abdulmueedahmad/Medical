@@ -9,6 +9,7 @@ import {
   UserIcon,
 } from '@heroicons/react/24/outline';
 import React, { useEffect, useState } from 'react';
+import {clinicTimeSlots,isFutureClinicAppointmentTime,clinicDay,clinicToday,CLINIC_HOURS_TEXT} from '@/lib/clinic-hours.mjs';
 
 type OfflineReceipt={id:string;state:'pending'|'received'|'attention';receipt?:{id:string;queueNumber:number;dateNeedsConfirmation:boolean};error?:string};
 type OfflineBooking={queue:(p:Record<string,unknown>)=>Promise<string>;status:()=>Promise<OfflineReceipt|null>;flush:()=>Promise<void>;dismiss:()=>Promise<void>};
@@ -61,10 +62,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
     urgency: 'routine'
   });
 
-  const timeSlots = [
-    '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM', 
-    '06:00 PM', '06:30 PM', '07:00 PM', '07:30 PM', '08:00 PM', '08:30 PM', '09:00 PM'
-  ];
+  const timeSlots = clinicTimeSlots(formData.preferredDate,new Date());
 
   // const doctors = [
   //   { id: 'dr-ahmed', name: 'Dr. Ahmed Hassan', specialty: 'General Medicine' },
@@ -80,12 +78,14 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
     const { name, value } = e.target;
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: value,
+      ...(name==='preferredDate'&&!isFutureClinicAppointmentTime(value,prev.preferredTime)?{preferredTime:''}:{})
     }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); if (busy||booking||wa||payment||offlineState) return;
+    if(!isFutureClinicAppointmentTime(formData.preferredDate,formData.preferredTime)){setNotice('Choose a future checkup time during clinic hours: '+CLINIC_HOURS_TEXT);return;}
     if(!consent){setConsentError(true);const box=document.getElementById('appointment-consent');box?.scrollIntoView({block:'center',behavior:'instant'});box?.focus({preventScroll:true});return;}
     setConsentError(false);setBusy(true); setNotice(''); setWa('');
     try {
@@ -134,7 +134,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
         {!booking&&surgeryId&&<div className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950"><p className="font-semibold">Selected procedure: {service}</p><p className="mt-1 text-sm">This request is for a surgical consultation. The doctor will confirm suitability, price and the operation date.</p></div>}
         {!paymentOnly&&offlineState&&<section className="rounded-xl border bg-amber-50 p-4 space-y-3 mb-5" role="status">
           <h3 className="font-bold">Offline appointment status</h3>
-          <p>{offlineState.state==='pending'?'Saved on this device — not yet received by the clinic. Reconnect to send automatically.':offlineState.state==='received'?'Received by clinic. Queue #'+offlineState.receipt?.queueNumber+'. Reference: '+offlineState.receipt?.id+'. Await confirmation.'+(offlineState.receipt?.dateNeedsConfirmation?' Your preferred date passed; the clinic will arrange a new time.':''):offlineState.error}</p>
+          <p>{offlineState.state==='pending'?'Saved on this device — not yet received by the clinic. Reconnect to send automatically.':offlineState.state==='received'?'Received by clinic. Queue #'+offlineState.receipt?.queueNumber+'. Reference: '+offlineState.receipt?.id+'. Await confirmation.'+(offlineState.receipt?.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):offlineState.error}</p>
           {offlineState.state==='pending'?<button type="button" className="underline" onClick={()=>offlineBooking()?.flush().catch(()=>setNotice('Not sent yet. Check your connection.'))}>Retry delivery</button>:<button type="button" className="underline" onClick={()=>{if(window.confirm('Remove local receipt or failed request? Contact clinic before submitting again.'))void offlineBooking()?.dismiss()}}>Dismiss receipt / failed request</button>}
           <p><a href="tel:+923356372826" className="underline">Call clinic</a> if you need assistance. Do not clear browser storage while pending.</p>
         </section>}
@@ -275,7 +275,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
                   value={formData.preferredDate}
                   onChange={handleInputChange}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                  min={new Date().toISOString().split('T')[0]}
+                  min={clinicToday()}
                   required
                 />
               </div>
@@ -287,14 +287,16 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
                   name="preferredTime"
                   value={formData.preferredTime}
                   onChange={handleInputChange}
+                  disabled={timeSlots.length===0}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
                   required
                 >
-                  <option value="">Select time slot</option>
+                  <option value="">{clinicDay(formData.preferredDate)===0?'Sunday — Clinic closed':!formData.preferredDate?'Select date first':timeSlots.length===0?'No remaining slots — choose another date':'Select time slot'}</option>
                   {timeSlots.map((time) => (
                     <option key={time} value={time}>{time}</option>
                   ))}
                 </select>
+                <p className="text-xs text-gray-600 mt-2">{CLINIC_HOURS_TEXT} All times PKT. Booking requests can be submitted anytime.</p>
               </div>
               {/* <div className="md:col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -429,3 +431,4 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
 };
 
 export default AppointmentForm;
+

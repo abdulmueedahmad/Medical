@@ -41,7 +41,7 @@ const ContactHero = () => {
     {
       icon: ClockIcon,
       title: "Working Hours",
-      info: "Mon-Sat: 4:00 PM - 9:00 PM",
+      info: "Mon–Fri: 4–8 PM · Sat: 4–6 PM",
       // description: "Always here for you",
       color: "orange",
       action: null,
@@ -135,3 +135,4 @@ const ContactHero = () => {
 };
 
 export default ContactHero;
+

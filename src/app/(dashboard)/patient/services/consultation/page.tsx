@@ -24,7 +24,7 @@ const MedicalConsultationPage = () => {
       title: "Phone Consultations",
       description: "Traditional voice consultations for routine follow-ups",
       icon: PhoneIcon,
-      features: ["Available Mon-Sat, 4 PM - 8 PM", "No internet required", "Quick and convenient", "Immediate medical advice"]
+      features: ["Available Mon–Fri: 4–8 PM; Sat: 4–6 PM", "No internet required", "Quick and convenient", "Immediate medical advice"]
     },
     {
       title: "Digital Health Records",
@@ -81,7 +81,7 @@ const MedicalConsultationPage = () => {
               </div>
               <p className="text-lg text-gray-600 mb-8 leading-relaxed">
                 Connect with our qualified healthcare professionals for your comfort. 
-                Get expert medical advice through secure video calls and phone consultations available Mon-Sat, 4 PM - 8 PM.
+                Get expert medical advice through secure video calls and phone consultations available Mon–Fri: 4–8 PM; Sat: 4–6 PM.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <button 
@@ -119,7 +119,7 @@ const MedicalConsultationPage = () => {
                       <ChatBubbleLeftRightIcon className="w-6 h-6 text-purple-600" />
                     </div>
                     <p className="font-semibold text-gray-900">Available</p>
-                    <p className="text-xl font-bold text-purple-600">Mon-Sat, 4 PM - 8 PM</p>
+                    <p className="text-xl font-bold text-purple-600">Mon–Fri: 4–8 PM; Sat: 4–6 PM</p>
                   </div>
                 </div>
               </div>
@@ -244,3 +244,4 @@ const MedicalConsultationPage = () => {
 };
 
 export default MedicalConsultationPage;
+
