@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {config,protectToken} from '../src/lib/clinic-google-drive.mjs';
 import {d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck,providerQueueKey} from '../src/lib/clinic-overflow-providers.mjs';
-const env={CLINIC_D1_REPLICA_KEY:randomBytes(32).toString('hex'),CLINIC_ENCRYPTION_KEY:randomBytes(32).toString('hex'),CLOUDFLARE_ACCOUNT_ID:'fixture-account',CLOUDFLARE_DATABASE_ID:'fixture-db',CLOUDFLARE_API_TOKEN:'synthetic-token',GOOGLE_DRIVE_CLIENT_ID:'fixture.apps.googleusercontent.com',GOOGLE_DRIVE_CLIENT_SECRET:'fixture',GOOGLE_DRIVE_FOLDER_ID:'fixture-clinic-folder'};
+const env={CLINIC_D1_REPLICA_KEY:'invalid-test-only-key',CLINIC_ENCRYPTION_KEY:randomBytes(32).toString('hex'),CLOUDFLARE_ACCOUNT_ID:'fixture-account',CLOUDFLARE_DATABASE_ID:'fixture-db',CLOUDFLARE_API_TOKEN:'synthetic-token',GOOGLE_DRIVE_CLIENT_ID:'fixture.apps.googleusercontent.com',GOOGLE_DRIVE_CLIENT_SECRET:'fixture',GOOGLE_DRIVE_FOLDER_ID:'fixture-clinic-folder'};
 const key=providerQueueKey(env),json=x=>new Response(JSON.stringify(x),{status:200});
 test('real D1 adapter provisions isolated queue, stores ciphertext and removes only exact dummy row',async()=>{
  let provisioned=false,deleted=false;const rows=new Map();
@@ -45,4 +45,13 @@ test('real Drive adapter uses only app-marked clinic folder, verifies encrypted 
 test('provider failure yields not verified, never a success receipt',async()=>{
  const r=await runProviderRecoveryCheck({name:'d1',key,createProvider:async()=>{throw Error('not connected')}});
  assert.deepEqual(r,{status:'not_verified',stage:'connection',created:false,restored:false,cleaned:false});
+});
+
+test('overflow key uses the active clinic root, independent of malformed or rotated D1 replica secret',()=>{
+ const v2=randomBytes(32).toString('hex');
+ const active={...env,CLINIC_ENCRYPTION_KEY_V2:v2};
+ assert.equal(providerQueueKey(active),providerQueueKey({...active,CLINIC_D1_REPLICA_KEY:'different-invalid-value'}));
+ assert.notEqual(providerQueueKey(active),providerQueueKey({...active,CLINIC_ENCRYPTION_KEY_V2:randomBytes(32).toString('hex')}));
+ assert.notEqual(providerQueueKey(active),v2);
+ assert.throws(()=>providerQueueKey({...active,CLINIC_ENCRYPTION_KEY_V2:'malformed'}));
 });

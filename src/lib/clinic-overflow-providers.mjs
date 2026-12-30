@@ -9,8 +9,13 @@ const conflict=()=>Object.assign(Error('Overflow identity conflict'),{code:'OVER
 const unavailable=(stage,code)=>Object.assign(Error(stage),{stage,code});
 const safePurpose=p=>{if(!['synthetic','pending'].includes(p))throw Error('Invalid queue purpose');return p};
 export function providerQueueKey(env=process.env){
- if(!/^[a-f0-9]{64}$/i.test(env.CLINIC_D1_REPLICA_KEY||''))throw unavailable('encryption_configuration','missing_key');
- return createHmac('sha256',Buffer.from(env.CLINIC_D1_REPLICA_KEY,'hex')).update('clinic-emergency-overflow-key-v1').digest('hex');
+ // Use the same active clinic root selected by staff authentication and Drive
+ // authorization. Separate domain derivation means the overflow key is never
+ // the raw clinical encryption key. Do not silently switch to the D1 replica
+ // secret: changing that unrelated setting would make queued ciphertext unreadable.
+ const root=env.CLINIC_ENCRYPTION_KEY_V2??env.CLINIC_ENCRYPTION_KEY??'';
+ if(!/^[a-f0-9]{64}$/i.test(root))throw unavailable('encryption_configuration','missing_key');
+ return createHmac('sha256',Buffer.from(root,'hex')).update('clinic-emergency-overflow-key-v2').digest('hex');
 }
 function validate(e){if(e?.version!==1||!hex.test(e.requestId||'')||!hex.test(e.fingerprint||'')||typeof e.ciphertext!=='string'||e.ciphertext.length>3000||!/^[-_a-zA-Z0-9]+$/.test(e.ciphertext))throw Error('Invalid encrypted envelope');return e}
 export const D1_QUEUE_SCHEMA="CREATE TABLE IF NOT EXISTS clinic_storage_overflow_v1 (request_id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, ciphertext TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN ('synthetic','pending')), created_at TEXT NOT NULL)";
