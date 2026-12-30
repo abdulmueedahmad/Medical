@@ -16,10 +16,10 @@ export function config(env=process.env){
 function derive(c,label){return createHmac('sha256',Buffer.from(c.key,'hex')).update('clinic-drive-v1:'+label).digest()}
 function seal(c,label,obj){const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',derive(c,label),iv);cipher.setAAD(Buffer.from(label));const enc=Buffer.concat([cipher.update(JSON.stringify(obj)),cipher.final()]);return Buffer.concat([iv,cipher.getAuthTag(),enc]).toString('base64url')}
 function open(c,label,value){if(typeof value!=='string'||value.length>8192||!/^[-_a-zA-Z0-9]+$/.test(value))throw Error('Invalid encrypted value');const b=Buffer.from(value,'base64url');if(b.length<29)throw Error('Invalid encrypted value');const d=createDecipheriv('aes-256-gcm',derive(c,label),b.subarray(0,12));d.setAAD(Buffer.from(label));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString())}
-export function begin(c,session,allowNew=false,now=Date.now()){
+export function begin(c,session,allowNew=false,now=Date.now(),folderMode){
  if(typeof session!=='string'||!/^\w{64}$/.test(session))throw Error('Staff login required');
  const verifier=randomBytes(48).toString('base64url');
- const state=seal(c,'oauth-state',{session:hash(session),verifier,exp:now+600000,allowNew:allowNew===true});
+ const state=seal(c,'oauth-state',{session:hash(session),verifier,exp:now+600000,allowNew:allowNew===true,...(folderMode==='new'||folderMode==='configured'?{folderMode}:{})});
  const u=new URL('https://accounts.google.com/o/oauth2/v2/auth');
  u.search=new URLSearchParams({client_id:c.clientId,redirect_uri:redirectUri,response_type:'code',scope,access_type:'offline',prompt:'consent',state,code_challenge:hash(verifier),code_challenge_method:'S256'}).toString();
  return u.toString();
@@ -28,6 +28,7 @@ export function readState(c,state,session,now=Date.now()){
  if(typeof session!=='string'||!/^\w{64}$/.test(session))throw Error('Staff login required');
  const s=open(c,'oauth-state',state);
  if(!eq(s.session,hash(session))||!Number.isSafeInteger(s.exp)||s.exp<=now||s.exp>now+600000||!/^[-_a-zA-Z0-9]{64}$/.test(s.verifier))throw Error('Invalid or expired authorization');
+ if(s.folderMode!==undefined&&!['new','configured'].includes(s.folderMode))throw Error('Invalid folder selection');
  return s;
 }
 async function tokenRequest(c,params,request=fetch){
@@ -45,16 +46,39 @@ export async function exchange(c,code,verifier,request=fetch){
 export async function refresh(c,refreshToken,request=fetch){return tokenRequest(c,{grant_type:'refresh_token',refresh_token:refreshToken},request)}
 export const protectToken=(c,t)=>seal(c,'refresh-token',{token:t});
 export const unprotectToken=(c,t)=>open(c,'refresh-token',t).token;
+// Return only documented, non-secret error reason codes. Never print Google's raw
+// message (which can include account identifiers, URLs or file identifiers).
+const driveReasons=new Set(['appNotAuthorizedToFile','insufficientFilePermissions','notFound','forbidden','accessNotConfigured','serviceDisabled','SERVICE_DISABLED','API_DISABLED','ACCESS_TOKEN_SCOPE_INSUFFICIENT','insufficientPermissions','authError','domainPolicy','storageQuotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded','teamDriveMembershipRequired','PERMISSION_DENIED','configured_folder_not_writable']);
+export function safeDriveReason(payload){
+ const e=payload?.error;
+ const candidates=[...(Array.isArray(e?.errors)?e.errors.map(x=>x?.reason):[]),...(Array.isArray(e?.details)?e.details.map(x=>x?.reason):[]),e?.status];
+ // Favor specific reasons over generic forbidden/permission-denied wrappers.
+ return candidates.find(x=>driveReasons.has(x)&&x!=='forbidden'&&x!=='PERMISSION_DENIED')||candidates.find(x=>driveReasons.has(x))||'drive_request_rejected';
+}
 async function api(access,url,opts={},request=fetch){
  const r=await request(url,{...opts,headers:{...opts.headers,Authorization:'Bearer '+access},redirect:'error',signal:AbortSignal.timeout(12000)});
- if(!r.ok){const e=Error('Drive request failed');e.status=r.status;throw e}return r;
+ if(!r.ok){const payload=await r.json().catch(()=>({}));const e=Error('Drive request failed');e.status=r.status;e.safeReason=safeDriveReason(payload);throw e}return r;
 }
 const fields='id,mimeType,trashed,capabilities(canAddChildren)';
+export async function createClinicFolder(access,request=fetch){
+ const r=await api(access,drive+'/files?fields='+encodeURIComponent(fields),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Clinic Secure Storage (website)',mimeType:'application/vnd.google-apps.folder'})},request);
+ const f=await r.json();
+ if(typeof f.id!=='string'||!/^[-_a-zA-Z0-9]{10,200}$/.test(f.id)||f.mimeType!=='application/vnd.google-apps.folder'||f.trashed!==false||f.capabilities?.canAddChildren!==true)throw Error('New folder creation not verified');
+ return {id:f.id,created:true};
+}
 export async function chooseFolder(c,access,allowNew=false,request=fetch){
- try{const r=await api(access,drive+'/files/'+encodeURIComponent(c.folderId)+'?fields='+encodeURIComponent(fields),{},request);const f=await r.json();if(f.id!==c.folderId||f.mimeType!=='application/vnd.google-apps.folder'||f.trashed||!f.capabilities?.canAddChildren)throw Error('Configured folder is not writable');return {id:f.id,created:false}}
- catch(e){if(e.status!==404||!allowNew)throw e}
- const r=await api(access,drive+'/files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Clinic Secure Storage (website)',mimeType:'application/vnd.google-apps.folder'})},request);
- const f=await r.json();if(typeof f.id!=='string'||!f.id)throw Error('Folder creation failed');return {id:f.id,created:true};
+ try{
+  const r=await api(access,drive+'/files/'+encodeURIComponent(c.folderId)+'?fields='+encodeURIComponent(fields),{},request);
+  const f=await r.json();
+  if(f.id!==c.folderId||f.mimeType!=='application/vnd.google-apps.folder'||f.trashed||!f.capabilities?.canAddChildren){const e=Error('Configured folder is not writable');e.status=403;e.safeReason='configured_folder_not_writable';throw e}
+  return {id:f.id,created:false};
+ }catch(e){
+  // Fallback applies only with the doctor's explicit permission, only if the
+  // old folder is not available. No attempt is made to access or alter that folder.
+  const folderUnavailable=e.status===404||(e.status===403&&['appNotAuthorizedToFile','insufficientFilePermissions','configured_folder_not_writable'].includes(e.safeReason));
+  if(!allowNew||!folderUnavailable)throw e;
+ }
+ return createClinicFolder(access,request);
 }
 // Smoke test only: create, download, rename, trash one synthetic file. Never upload medical data.
 export async function smokeTest(access,folderId,request=fetch){

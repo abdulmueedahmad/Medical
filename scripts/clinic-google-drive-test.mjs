@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {config,begin,readState,protectToken,unprotectToken,chooseFolder,smokeTest,exchange,driveMonitoring,encryptedRecoverySmokeTest} from '../src/lib/clinic-google-drive.mjs';
+import {config,begin,readState,protectToken,unprotectToken,chooseFolder,smokeTest,exchange,driveMonitoring,encryptedRecoverySmokeTest,createClinicFolder,safeDriveReason} from '../src/lib/clinic-google-drive.mjs';
 const c=config({GOOGLE_DRIVE_CLIENT_ID:'test.apps.googleusercontent.com',GOOGLE_DRIVE_CLIENT_SECRET:'dummy',GOOGLE_DRIVE_FOLDER_ID:'dummyfolder123',CLINIC_ENCRYPTION_KEY_V2:'a'.repeat(64)});
 const session='b'.repeat(64), t=1700000000000;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
@@ -22,7 +22,7 @@ test('OAuth requires offline permission',async()=>{
 });
 test('folder creation requires explicit consent',async()=>{
  await assert.rejects(chooseFolder(c,'fake',false,async()=>json({},404)));
- let calls=0;const r=await chooseFolder(c,'fake',true,async()=>++calls===1?json({},404):json({id:'newfolder123'}));assert.equal(r.created,true);
+ let calls=0;const r=await chooseFolder(c,'fake',true,async()=>++calls===1?json({},404):json({id:'newfolder123',mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}}));assert.equal(r.created,true);
 });
 test('synthetic file create, read, rename, trash',async()=>{
  let marker,calls=0;
@@ -79,3 +79,41 @@ test('encrypted recovery test fails closed on tampering and cleans up synthetic 
  }),/download mismatch/);
  assert.equal(calls,3);
 });
+
+const folderMeta={id:'newfolder123',mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}};
+test('explicit new folder selection is signed into OAuth state',()=>{
+ const u=new URL(begin(c,session,false,t,'new'));
+ const state=u.searchParams.get('state');
+ assert.equal(readState(c,state,session,t).folderMode,'new');
+ assert.equal(readState(c,state,session,t).allowNew,false);
+ assert.throws(()=>readState(c,state,'d'.repeat(64),t));
+});
+test('new folder creation never reads the old configured Drive folder',async()=>{
+ let calls=0;
+ const result=await createClinicFolder('test-access',async(url,opts)=>{
+  calls++;
+  assert.ok(url.includes('/drive/v3/files?fields='));
+  assert.equal(opts.method,'POST');
+  assert.ok(!url.includes(c.folderId));
+  assert.deepEqual(JSON.parse(opts.body),{name:'Clinic Secure Storage (website)',mimeType:'application/vnd.google-apps.folder'});
+  return json(folderMeta);
+ });
+ assert.equal(calls,1);
+ assert.deepEqual(result,{id:'newfolder123',created:true});
+});
+test('folder access 403 uses fallback only for specific folder reasons and explicit consent',async()=>{
+ const denied=jsonFactory=>async()=>jsonFactory();
+ await assert.rejects(chooseFolder(c,'fake',false,denied(()=>json({error:{errors:[{reason:'appNotAuthorizedToFile'}]}},403))),e=>e.safeReason==='appNotAuthorizedToFile');
+ let calls=0;
+ const result=await chooseFolder(c,'fake',true,async()=>++calls===1?json({error:{errors:[{reason:'insufficientFilePermissions'}]}},403):json(folderMeta));
+ assert.equal(calls,2);assert.equal(result.created,true);
+ calls=0;
+ await assert.rejects(chooseFolder(c,'fake',true,async()=>{calls++;return json({error:{errors:[{reason:'forbidden'}],details:[{reason:'SERVICE_DISABLED'}]}},403)}),e=>e.safeReason==='SERVICE_DISABLED');
+ assert.equal(calls,1);
+});
+test('Google API errors allowlisted, no raw identifiers exposed',()=>{
+ assert.equal(safeDriveReason({error:{errors:[{reason:'forbidden',message:'private-account'}],details:[{reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT'}]}}),'ACCESS_TOKEN_SCOPE_INSUFFICIENT');
+ assert.equal(safeDriveReason({error:{errors:[{reason:'secret-user@example.invalid'}],message:'secret id'}}),'drive_request_rejected');
+ assert.equal(safeDriveReason({error:{status:'PERMISSION_DENIED'}}),'PERMISSION_DENIED');
+});
+test('refuse unverified new folder response',async()=>{await assert.rejects(createClinicFolder('fake',async()=>json({...folderMeta,capabilities:{canAddChildren:false}})),/creation not verified/)});
