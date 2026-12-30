@@ -33,6 +33,10 @@ export function isFutureClinicAppointmentTime(date,time,now=new Date()){
 export function clockTime(minutes){
  return String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
+/** @param {string} date
+ * @param {Date | null} [now]
+ * @returns {string[]}
+ */
 export function clinicTimeSlots(date,now=null){
  const close=clinicClosingMinutes(date),slots=[];
  if(close===null)return slots;
