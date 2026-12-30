@@ -23,7 +23,7 @@
 Open Database Management → Verify secondary storage recovery. Confirm the
 synthetic-only checkbox and run the check. This calls the real D1 REST API and
 the verified clinic-only Drive folder, using a domain-separated key derived
-from the existing replica key. It provisions an isolated D1 queue table,
+from the active clinic encryption root (the same root selected for staff authentication and Drive authorization). It is independent of the D1 replica secret; the root must be retained for future recovery, and any future rotation must preserve decryptability. This is a new synthetic-only protocol key domain; the previous test did not save real overflow requests. It provisions an isolated D1 queue table,
 writes an authenticated encrypted dummy, reads and decrypts it, then removes
 the exact synthetic row. In Drive it writes an app-marked ciphertext file in
 the authorized clinic folder, reads it back and trashes only the exact dummy
