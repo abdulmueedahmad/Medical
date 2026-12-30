@@ -55,3 +55,44 @@ test('overflow key uses the active clinic root, independent of malformed or rota
  assert.notEqual(providerQueueKey(active),v2);
  assert.throws(()=>providerQueueKey({...active,CLINIC_ENCRYPTION_KEY_V2:'malformed'}));
 });
+test('D1 actual SQL schema, admission limits, review and receipt markers work against isolated SQLite',async()=>{
+ const {DatabaseSync}=await import('node:sqlite'),db=new DatabaseSync(':memory:');
+ const {prepareOverflow}=await import('../src/lib/clinic-storage-overflow.mjs');const {randomUUID}=await import('node:crypto');
+ const request=async(url,opts)=>{
+  if(!url.endsWith('/query'))return json({success:true,result:{file_size:99}});
+  const {sql,params}=JSON.parse(opts.body);const results=db.prepare(sql).all(...params);return json({success:true,result:[{success:true,results}]});
+ };
+ try{
+  const d1=d1OverflowProvider({...env,CLINIC_D1_CAPACITY_BYTES:'1000'},request,'synthetic');await d1.provision();
+  const p=d1OverflowProvider({...env,CLINIC_D1_CAPACITY_BYTES:'1000'},request,'pending');assert.equal(await p.capacityAvailable(),true);
+  const scope='a'.repeat(64);for(let i=0;i<10;i++)assert.equal(await p.admit(scope,100),true);assert.equal(await p.admit(scope,100),false);
+  const e=prepareOverflow({requestToken:randomUUID(),payload:{consent:true,urgency:'routine',firstName:'Synthetic',lastName:'Fixture',phone:'+920000000000',service:'Clinic appointment',preferredDate:'2030-01-01',preferredTime:'16:00'}},key);
+  await p.putIfAbsent(e);assert.equal((await p.listPending()).length,1);await p.markReview(e);assert.equal((await p.listPending()).length,0);assert.equal((await p.listReview()).length,1);assert.equal(await p.retryReview(e),true);assert.equal((await p.listPending()).length,1);await p.markImported(e);assert.equal((await p.listPending()).length,0);assert.deepEqual(await p.get(e.requestId),e);
+ }finally{db.close();}
+});
+test('Drive pending and review queries are clinic-folder scoped; marker changes retain every encrypted source',async()=>{
+ const {prepareOverflow}=await import('../src/lib/clinic-storage-overflow.mjs');const {randomUUID}=await import('node:crypto');
+ const e=prepareOverflow({requestToken:randomUUID(),payload:{consent:true,urgency:'routine',firstName:'Synthetic',lastName:'Fixture',phone:'+920000000000',service:'Clinic appointment',preferredDate:'2030-01-01',preferredTime:'16:00'}},key);
+ const c=config(env),email='fixture@example.invalid',conn={folder_id:c.folderId,encrypted_refresh_token:protectToken(c,'fixture-refresh',email)};
+ const data=JSON.stringify(e),meta={id:'fixture-pending-file',mimeType:'application/octet-stream',parents:[c.folderId],trashed:false,size:String(Buffer.byteLength(data)),appProperties:{clinicRecordType:'clinic-overflow-v1',clinicRequestId:e.requestId,clinicPurpose:'pending'}};
+ const request=async(raw,opts={})=>{
+  const u=new URL(raw),p=u.pathname;
+  if(u.hostname==='oauth2.googleapis.com')return json({access_token:'fixture-access'});
+  if(p==='/drive/v3/about')return json({user:{emailAddress:email,me:true}});
+  if(p==='/drive/v3/files/'+c.folderId)return json({id:c.folderId,mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}});
+  if(p==='/drive/v3/files'){
+   const q=u.searchParams.get('q');assert.match(q,/fixture-clinic-folder.*clinicRecordType.*clinic-overflow-v1/);
+   const prop=meta.appProperties;
+   const hidden=(q.includes("not appProperties has { key='clinicImported'")&&prop.clinicImported==='1')||(q.includes("not appProperties has { key='clinicReview'")&&prop.clinicReview==='1')||(!q.includes("not appProperties has { key='clinicReview'")&&q.includes("appProperties has { key='clinicReview'")&&prop.clinicReview!=='1');
+   return json({files:hidden?[]:[meta]});
+  }
+  if(p==='/drive/v3/files/'+meta.id){
+   if(u.searchParams.get('alt')==='media')return new Response(data);
+   if(opts.method==='PATCH'){const body=JSON.parse(opts.body);assert.deepEqual(Object.keys(body),['appProperties']);Object.assign(meta.appProperties,body.appProperties);return json({id:meta.id,appProperties:meta.appProperties})}
+   assert.notEqual(opts.method,'DELETE');return json(meta);
+  }
+  throw Error('Unexpected access');
+ };
+ const p=await driveOverflowProvider(conn,env,request,'pending');
+ assert.equal((await p.listPending()).length,1);await p.markReview(e,key);assert.equal((await p.listPending()).length,0);assert.equal((await p.listReview()).length,1);await p.retryReview(e,key);assert.equal((await p.listReview()).length,0);await p.markImported(e,key);assert.equal((await p.listPending()).length,0);assert.deepEqual(await p.get(e.requestId),e);assert.equal(meta.trashed,false);
+});

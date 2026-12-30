@@ -2,6 +2,8 @@ import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT}
 import {maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
 import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck} from './clinic-overflow-providers.mjs';
+import {restoreOverflow} from './clinic-storage-overflow.mjs';
+import {readOverflowPolicy,recordOverflowPolicy,overflowBinding,routeRoutineBooking,reconcileRoutineQueues} from './clinic-resilient-booking.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
 import {answerClinicWithAI} from './clinic-chat-ai.mjs';
@@ -276,11 +278,50 @@ async function issueRecoveryEmail(db,cfg,role,purpose,to,current,encrypted){
  return challengeId;
 }
 
+async function notifyResilientBooking(db,record){
+ const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,'booking'),notifyStaffBookingEmail(db,record)]);
+ await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts});
+}
+export async function runOverflowReconciliation(){
+ const db=await store(),policy=await readOverflowPolicy(db);
+ if(!policy.configured||!await clinicLiveIntakeReady(db))return {status:'not_configured'};
+ const raw=process.env.CLINIC_DATABASE_CAPACITY_BYTES||'',capacity=/^[1-9][0-9]{0,14}$/.test(raw)?Number(raw):0;
+ if(capacity>0&&db.storageCapacityBytes&&await db.storageCapacityBytes()/capacity>=.95)return {status:'primary_capacity_critical'};
+ const env=process.env,key=providerQueueKey(env);
+ const result=await reconcileRoutineQueues({db,key,env,providers:[{name:'d1',create:async()=>d1OverflowProvider(env,fetch,'pending')},{name:'drive',create:()=>driveOverflowProvider(policy.connection,env,fetch,'pending')}],notify:r=>notifyResilientBooking(db,r)});
+ return {status:'checked',...result};
+}
 export async function handle(req,action){try{
  const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
  if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
  const db=await store();let b=method==='GET'?{}:await body(req);
  let offlineToken='',offlineFingerprint='';
+ if(action==='storage-overflow-public-status'&&method==='GET'){
+  const policy=await readOverflowPolicy(db);return reply({available:policy.enabled===true&&await clinicLiveIntakeReady(db)});
+ }
+ if(action==='book-resilient'&&method==='POST'){
+  const policy=await readOverflowPolicy(db);
+  if(!policy.enabled||!await clinicLiveIntakeReady(db))fail(503,'Emergency storage is not authorized. Use normal booking or call clinic.');
+  if(b.cloudConsent!==true||b.consent!==true||b.urgency!=='routine'||b.surgeryId!==undefined||b.paymentMethod!==undefined||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.requestToken||''))fail(400,'Only consented routine unpaid bookings are eligible');
+  const service=text(b.service,160,true);if(!['clinic appointment','routine checkup'].includes(service.toLowerCase()))fail(400,'Only a routine clinic appointment can use emergency storage');
+  const preferredDate=date(b.preferredDate,true),preferredTime=text(b.preferredTime,40,true);
+  if(!isFutureClinicAppointmentTime(preferredDate,preferredTime))fail(400,'Choose a future checkup time during clinic hours. '+CLINIC_HOURS_TEXT);
+  const payload={consent:true,urgency:'routine',firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime,service};
+  const clinical={address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000)};
+  const env=process.env,queueKey=providerQueueKey(env);let d1;try{d1=d1OverflowProvider(env,fetch,'pending')}catch{}
+  try{
+   const result=await routeRoutineBooking({db,env,key:queueKey,payload,requestToken:b.requestToken,clinical,d1,admitPrimary:()=>rate(db,req,'book',10,900),admitSecondary:async()=>{
+    if(!d1)fail(503,'Emergency admission is unavailable. Call the clinic.');
+    const ip=(req.headers.get('x-real-ip')||req.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim().slice(0,100);
+    const scope=createHmac('sha256',Buffer.from(queueKey,'hex')).update('overflow-admission-v1:'+ip).digest('hex');
+    try{return await d1.admit(scope,Math.floor(Date.now()/900000))}catch{fail(503,'Emergency admission is unavailable. Call the clinic.')}
+   },primaryCritical:async()=>{
+    const raw=env.CLINIC_DATABASE_CAPACITY_BYTES||'',capacity=/^[1-9][0-9]{0,14}$/.test(raw)?Number(raw):0;
+    return capacity>0&&Number.isSafeInteger(capacity)&&!!db.storageCapacityBytes&&await db.storageCapacityBytes()/capacity>=.95;
+   },createDrive:()=>driveOverflowProvider(policy.connection,env,fetch,'pending'),notify:r=>notifyResilientBooking(db,r)});
+   return reply(result.data,result.statusCode);
+  }catch(e){if(e instanceof HttpError)throw e;if(e?.code==='OVERFLOW_CONFLICT')fail(409,'Request identifier conflict. Contact clinic.');if([400,409,429,503].includes(e?.status))fail(e.status,e.message);throw e}
+ }
  if(action==='offline-booking-key'&&method==='GET'){
   if(!await clinicLiveIntakeReady(db))fail(503,'Booking is unavailable');return reply(patientOfflinePublic());
  }
@@ -416,6 +457,46 @@ export async function handle(req,action){try{
    runProviderRecoveryCheck({name:'drive',key:queueKey,createProvider:async()=>{const connection=await db.driveConnection?.();return driveOverflowProvider(connection,process.env,fetch,'synthetic')}})
   ]);
   return reply({d1,drive,checkedAt:now(),patientDataTransferred:false,automaticOverflowEnabled:false});
+ }
+ if(action==='storage-overflow-policy'&&(method==='GET'||method==='POST')){
+  const session=await staff(req,db,['doctor']);
+  if(method==='GET'){const policy=await readOverflowPolicy(db);return reply({configured:policy.configured,enabled:policy.enabled,changedAt:policy.changedAt||null})}
+  if(process.env.VERCEL_ENV!=='production')fail(503,'Clinic overflow authorization is production-only');
+  if(!['ENABLE_ROUTINE_ENCRYPTED_OVERFLOW','DISABLE_ROUTINE_ENCRYPTED_OVERFLOW'].includes(b.confirm)||Object.keys(b).some(k=>k!=='confirm'))fail(400,'Explicit overflow authorization required');
+  await rate(db,req,'storage-overflow-policy',2,900,session.role);
+  const connection=await db.driveConnection?.(),binding=overflowBinding(connection,process.env);
+  if(!binding)fail(503,'Clinic-only Drive and D1 must be connected');
+  const enabled=b.confirm==='ENABLE_ROUTINE_ENCRYPTED_OVERFLOW';
+  if(enabled){
+   if(!await clinicLiveIntakeReady(db))fail(503,'Clinic booking intake is not authorized');
+   const queueKey=providerQueueKey();
+   const [d1,drive]=await Promise.all([runProviderRecoveryCheck({name:'d1',key:queueKey,createProvider:async()=>d1OverflowProvider(process.env,fetch,'synthetic')}),runProviderRecoveryCheck({name:'drive',key:queueKey,createProvider:()=>driveOverflowProvider(connection,process.env,fetch,'synthetic')})]);
+   if(d1.status!=='verified'||drive.status!=='verified')return reply({enabled:false,d1,drive,error:'Provider recovery was not verified; intake remains unchanged.'},503);
+   if(overflowBinding(await db.driveConnection?.(),process.env)!==binding)fail(409,'Drive authorization changed. Retry.');
+  }
+  await recordOverflowPolicy(db,id(),enabled,binding);return reply({enabled,configured:true});
+ }
+ if(action==='storage-overflow-review'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  const policy=await readOverflowPolicy(db);if(!policy.configured)fail(503,'Clinical storage authorization not verified');
+  await rate(db,req,'storage-overflow-review',5,300,session.role);
+  const key=providerQueueKey(),provider=async(source)=>source==='d1'?d1OverflowProvider(process.env,fetch,'pending'):driveOverflowProvider(policy.connection,process.env,fetch,'pending');
+  if(b.confirm==='VIEW_ROUTINE_OVERFLOW_REVIEW'&&Object.keys(b).length===1){
+   const items=[];const unavailable=[];
+   for(const source of ['d1','drive'])try{const p=await provider(source);for(const e of await p.listReview(5)){const r=restoreOverflow(e,key);items.push({source,requestId:e.requestId,name:r.firstName+' '+r.lastName,phone:r.phone,preferredDate:r.preferredDate,preferredTime:r.preferredTime})}}catch{unavailable.push(source)}
+   return reply({items,unavailable});
+  }
+  if(b.confirm==='RETRY_ROUTINE_OVERFLOW_REVIEW'&&['d1','drive'].includes(b.source)&&/^[0-9a-f]{64}$/.test(b.requestId||'')&&Object.keys(b).length===3){
+   const p=await provider(b.source);const e=await p.get(b.requestId);if(!e)fail(404,'Request not found');
+   restoreOverflow(e,key);const retried=await p.retryReview(e,key);return reply({retried:!!retried});
+  }
+  fail(400,'Explicit review authorization required');
+ }
+ if(action==='storage-overflow-reconcile'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  if(b.confirm!=='RECONCILE_ROUTINE_REQUESTS_ONLY'||Object.keys(b).some(k=>k!=='confirm'))fail(400,'Confirm routine request import only');
+  if(!await storageRateGuard(()=>rate(db,req,'storage-overflow-reconcile',3,300,session.role),'overflow-reconcile:'+session.role))fail(429,'Try again later');
+  return reply(await runOverflowReconciliation());
  }
  // Capacity maintenance never deletes appointments, patients, medical history,
  // payment data, or audit records; it is separate from clinical archival.
