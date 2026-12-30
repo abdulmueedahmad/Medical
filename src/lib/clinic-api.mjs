@@ -1,5 +1,6 @@
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
 import {maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
+import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
 import {answerClinicWithAI} from './clinic-chat-ai.mjs';
@@ -12,6 +13,7 @@ import {store,id} from './clinic-store.mjs';
 import {config as driveConfig,driveMonitoring} from './clinic-google-drive.mjs';
 import {answerChat} from './clinic-chat.mjs';
 import {createSandboxCheckout} from './clinic-safepay-sandbox.mjs';
+const storageRateGuard=capacityReadGuard();
 const now=()=>new Date().toISOString(), hash=s=>createHash('sha256').update(s).digest('hex');
 class HttpError extends Error{constructor(status,message){super(message);this.status=status}}
 const fail=(s,m)=>{throw new HttpError(s,m)};
@@ -388,31 +390,32 @@ export async function handle(req,action){try{
  }
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
- if(action==='google-drive-monitoring'&&method==='GET'){
-  await staff(req,db,['doctor']);
-  await rate(db,req,'google-drive-monitoring',6,60);
+ if((action==='google-drive-monitoring'||action==='storage-drive-signal')&&method==='GET'){
+  const signalOnly=action==='storage-drive-signal';
+  const session=await staff(req,db,signalOnly?['admin','doctor']:['doctor']);
+  if(!await storageRateGuard(()=>rate(db,req,action,6,60),action+':'+session.role))fail(429,'Too many storage checks; try again later');
   const checkedAt=now();
   if(!db.driveConnection)return reply({status:'unavailable',checkedAt});
   let connection;try{connection=await db.driveConnection()}catch{return reply({status:'unavailable',checkedAt})}
   if(!connection)return reply({status:'not_connected',checkedAt});
   const verifiedAt=new Date(connection.verified_at).toISOString();
-  try{const metrics=await driveMonitoring(driveConfig(),connection);return reply({status:'connected',checkedAt,verifiedAt,...metrics,backupsEnabled:false})}
-  catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply({status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
+  try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
+  catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply(signalOnly?{status:'unavailable',checkedAt,capacityState:'unknown'}:{status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
  }
  // Capacity maintenance never deletes appointments, patients, medical history,
  // payment data, or audit records; it is separate from clinical archival.
  if(action==='database-maintenance'&&(method==='GET'||method==='POST')){
-  await staff(req,db,['doctor']);
+  const session=await staff(req,db,['doctor']);
   if(!db.maintenancePreview||!db.maintenanceReclaim)fail(503,'Database maintenance requires PostgreSQL');
-  await rate(db,req,'database-maintenance',10,60);
+  if(!await storageRateGuard(()=>rate(db,req,'database-maintenance',10,60),'maintenance:'+session.role+':'+method))fail(429,'Too many cleanup requests; try again later');
   if(method==='GET')return reply(await db.maintenancePreview());
   if(b.confirm!=='RECLAIM_EXPIRED_TECHNICAL_ONLY')fail(400,'Confirm expired technical entries only');
   if(!maintenanceCutoffValid(b.cutoff))fail(409,'Cleanup preview expired. Preview again before confirming.');
   return reply(await db.maintenanceReclaim(b.cutoff));
  }
  if(action==='database-storage'&&method==='GET'){
-  await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
-  await rate(db,req,'database-storage',20,60);
+  const session=await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
+  if(!await storageRateGuard(()=>rate(db,req,'database-storage',20,60),'storage:'+session.role))fail(429,'Too many storage checks; try again later');
   const metrics=await db.storageMetrics(),raw=process.env.CLINIC_DATABASE_CAPACITY_BYTES||'';
   let d1Storage={status:'unavailable',usedBytes:null,capacityBytes:null,availableBytes:null};
   try {
@@ -428,7 +431,7 @@ export async function handle(req,action){try{
    }
   }catch{/* D1 monitoring must not interrupt the existing clinic database dashboard. */}
 
-  d1Storage.percent=d1Storage.capacityBytes?Math.round(d1Storage.usedBytes/d1Storage.capacityBytes*1000)/10:null;
+  const d1Capacity=storageCapacity(d1Storage.usedBytes,d1Storage.capacityBytes);d1Storage.percent=d1Capacity.percent;d1Storage.capacityState=d1Capacity.state;
   d1Storage.counts=null;d1Storage.lastSync=null;d1Storage.syncEnabled=process.env.CLINIC_D1_SYNC_ENABLED==='1';
   if(d1Storage.status==='connected')try{
    const response=await fetch('https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID)+'/d1/database/'+encodeURIComponent(process.env.CLOUDFLARE_DATABASE_ID)+'/query',{method:'POST',headers:{Authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({sql:"SELECT kind,COUNT(*) AS count,MAX(synced_at) AS last_sync FROM clinic_patient_replica GROUP BY kind"}),cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -438,8 +441,8 @@ export async function handle(req,action){try{
   let driveConnection='not_connected',driveVerifiedAt=null;
   if(db.driveConnection){try{const d=await db.driveConnection();if(d){driveConnection='authorization_saved';driveVerifiedAt=new Date(d.verified_at).toISOString()}}catch{driveConnection='unavailable'}}
   const capacity=/^[1-9][0-9]{0,14}$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null;
-  const percent=capacity?Math.round(metrics.usedBytes/capacity*1000)/10:null;
-  return reply({d1Storage,driveConnection,driveVerifiedAt,usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:percent===null?'unconfigured':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal',counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
+  const primaryCapacity=storageCapacity(metrics.usedBytes,capacity);const percent=primaryCapacity.percent;
+  return reply({d1Storage,driveConnection,driveVerifiedAt,usedBytes:metrics.usedBytes,itemBytes:metrics.itemBytes,capacityBytes:capacity,availableBytes:capacity?Math.max(0,capacity-metrics.usedBytes):null,percent,status:primaryCapacity.state==='unknown'?'unconfigured':primaryCapacity.state,counts:Object.fromEntries(['patients','records','appointments','reviews','audit','sessions','rate'].map(k=>[k,metrics.counts[k]||0])),retentionYears:10,checkedAt:now()});
  }
  // Sandbox setup only: saved credentials never authorize live collection.
  // Doctor-only, explicit sandbox transaction. Never activates live payments.

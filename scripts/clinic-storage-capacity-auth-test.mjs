@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomBytes,scryptSync} from 'node:crypto';
+import {maintenanceCutoff} from '../src/lib/clinic-database-maintenance.mjs';
+import {config,protectToken} from '../src/lib/clinic-google-drive.mjs';
+
+// Isolated SQLite auth test with stub maintenance methods. Never access a real DB.
+if(process.env.DATABASE_URL||process.env.MONGODB_URI||process.env.VERCEL)throw Error('Use an isolated local environment');
+const dir=mkdtempSync(join(tmpdir(),'clinic-maintenance-auth-'));
+process.env.CLINIC_SQLITE_PATH=join(dir,'clinic.sqlite');
+process.env.CLINIC_ORIGIN='http://localhost:3000';
+process.env.CLINIC_ENCRYPTION_KEY=randomBytes(32).toString('hex');
+process.env.CLINIC_ADMIN_LOGIN_PHONE='+923001111111';process.env.CLINIC_DOCTOR_LOGIN_PHONE='+923002222222';
+delete process.env.CLINIC_REQUIRE_MONGO;
+for(const role of ['admin','doctor']){const salt=randomBytes(16).toString('hex');process.env[`CLINIC_${role.toUpperCase()}_PASSWORD_HASH`]=salt+':'+scryptSync(role+'-test-pass',salt,64).toString('hex');}
+const {handle}=await import('../src/lib/clinic-api.mjs');
+const {store}=await import('../src/lib/clinic-store.mjs');
+const db=await store();
+async function request(action,method='GET',payload,cookie='',origin='http://localhost:3000'){
+ const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin,'content-type':'application/json',cookie},...(payload?{body:JSON.stringify(payload)}:{})}),action);
+ return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};
+}
+async function login(role){const r=await request('login','POST',{role,phone:process.env[`CLINIC_${role.toUpperCase()}_LOGIN_PHONE`],password:role+'-test-pass'});assert.equal(r.status,200);return r.cookie;}
+
+
+test('Admin sees quota state only; doctor keeps details and disk-full maintenance remains authenticated',async()=>{
+ const originalFetch=globalThis.fetch;
+ try{
+  const admin=await login('admin'),doctor=await login('doctor');
+  process.env.GOOGLE_DRIVE_CLIENT_ID='synthetic.apps.googleusercontent.com';
+  process.env.GOOGLE_DRIVE_CLIENT_SECRET='synthetic-not-real';
+  process.env.GOOGLE_DRIVE_FOLDER_ID='synthetic-folder-id';
+  const c=config(),email='fixture@example.invalid';
+  db.driveConnection=async()=>({folder_id:c.folderId,encrypted_refresh_token:protectToken(c,'synthetic-refresh',email),verified_at:new Date()});
+  db.storageMetrics=async()=>({usedBytes:100,itemBytes:90,counts:{}});
+  process.env.CLINIC_DATABASE_CAPACITY_BYTES='100';
+  globalThis.fetch=async(url)=>{
+   const u=new URL(url);let result;
+   if(u.hostname==='oauth2.googleapis.com')result={access_token:'fixture'};
+   else if(u.hostname==='www.googleapis.com'&&u.pathname==='/drive/v3/about'){
+    result=u.searchParams.get('fields').startsWith('user')?{user:{emailAddress:email,me:true}}:{storageQuota:{limit:'1000',usage:'1000',usageInDrive:'100'}};
+   }else if(u.hostname==='www.googleapis.com'&&u.pathname==='/drive/v3/files/'+c.folderId)result={id:c.folderId,mimeType:'application/vnd.google-apps.folder',trashed:false,capabilities:{canAddChildren:true}};
+   else throw Error('Unexpected external request');
+   return new Response(JSON.stringify(result),{status:200});
+  };
+  assert.equal((await request('storage-drive-signal')).status,401);
+  assert.equal((await request('google-drive-monitoring','GET',undefined,admin)).status,403);
+  const signal=await request('storage-drive-signal','GET',undefined,admin);
+  assert.equal(signal.body.capacityState,'full');assert.deepEqual(Object.keys(signal.body).sort(),['capacityState','checkedAt','status']);
+  const detailed=await request('google-drive-monitoring','GET',undefined,doctor);
+  assert.equal(detailed.body.capacityState,'full');assert.equal(detailed.body.accountEmail,email);assert.equal(detailed.body.capacityBytes,1000);
+  const originalInsert=db.insert;db.insert=async(kind,...args)=>{if(kind==='rate')throw Object.assign(Error('disk full'),{code:'53100'});return originalInsert(kind,...args)};
+  db.maintenancePreview=async()=>({cutoff:maintenanceCutoff(),eligibleCount:0});
+  db.maintenanceReclaim=async()=>{throw Error('not called')};
+  assert.equal((await request('database-storage','GET',undefined,admin)).body.status,'full');
+  assert.equal((await request('database-maintenance','GET',undefined,doctor)).status,200);
+  assert.equal((await request('database-maintenance','GET',undefined,admin)).status,403);
+ }finally{globalThis.fetch=originalFetch;rmSync(dir,{recursive:true,force:true});}
+});
