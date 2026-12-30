@@ -1,83 +1,79 @@
-# Clinic storage resilience: current release and activation gates
+# Clinic storage resilience
 
-## Monitoring release
+## Current behavior and doctor authorization
 
-- Admin and Doctor see normal/warning (70%)/high (85%)/critical (95%)/full
-  (100%) states for Neon, D1 and Google Drive. Unknown capacity is not zero
-  usage. While the database screen is visible, it refreshes every two minutes.
-- Only the Doctor can see Google account identity and exact quota; the admin
-  receives only a categorical capacity signal. The existing Google authorization
-  uses its clinic folder and account quota, never personal file contents.
-- Authenticated storage-read and technical maintenance endpoints tolerate
-  PostgreSQL SQLSTATE 53100 when their rate bucket insert fails. Emergency
-  throttling is process-local and bounded. If the database cannot be read,
-  authentication is unavailable or a cleanup transaction cannot commit,
-  this is not a bypass. Other errors are not treated as disk-full.
-- Existing doctor-only Neon technical cleanup still requires a fresh preview,
-  explicit confirmation and successful transactional audit. No clinical rows
-  or payment data are removed. D1/Drive cleanup remains blocked for real records
-  until the custodian can prove recovery from independent archive copies.
+Neon remains the authoritative transactional database. The ordinary booking
+and payment endpoints are unchanged. The dashboard reports measured usage
+for Neon, D1 and Drive: warning (70%), high (85%), critical (95%), full (100%).
+Only the doctor sees the verified Drive identity and exact usage. Technical
+cleanup is doctor-only; it removes only expired technical Neon records.
 
-## Provider recovery check (doctor-only)
+The doctor must explicitly authorize **routine appointment emergency storage**
+in Database Management after reviewing the dedicated clinic-controlled account,
+limited data, retention and key custody. Authorization runs a new isolated D1
+and Drive encrypted recovery check and provisions the additive isolated D1
+queue, admission, receipt and review tables. No real data moves on activation.
+The policy is bound to the current encrypted verified Drive connection, D1
+database identity and key domain. Replacing an account or key disables new
+overflow until authorization is renewed. Do not replace Drive while requests
+remain queued; old queued copies must be recovered using the original account.
 
-Open Database Management → Verify secondary storage recovery. Confirm the
-synthetic-only checkbox and run the check. This calls the real D1 REST API and
-the verified clinic-only Drive folder, using a domain-separated key derived
-from the active clinic encryption root (the same root selected for staff authentication and Drive authorization). It is independent of the D1 replica secret; the root must be retained for future recovery, and any future rotation must preserve decryptability. This is a new synthetic-only protocol key domain; the previous test did not save real overflow requests. It provisions an isolated D1 queue table,
-writes an authenticated encrypted dummy, reads and decrypts it, then removes
-the exact synthetic row. In Drive it writes an app-marked ciphertext file in
-the authorized clinic folder, reads it back and trashes only the exact dummy
-file created by that test. No personal files are listed or read. A failed check
-may leave a dummy artifact; never bulk-delete. Results are scoped to this check
-and must be reviewed by the clinic custodian before enabling patient data.
+When enabled, a patient can explicitly opt in to the separate routine booking
+flow. This uses Neon normally, including ordinary clinical details on a
+successful primary transaction. A primary measurement at/above 95% or an
+explicit PostgreSQL disk-full/read-only write rejection routes only normalized
+routine contact details and preference to the encrypted secondary queue. D1
+is tried if configured capacity is measured below 95%, reserving space for
+admission. Drive is the next option, limited to the app-marker in the verified
+clinic folder. A successful authenticated ciphertext readback returns an
+unconfirmed pending receipt and opaque reference, not a confirmed booking,
+slot reservation or queue number. Normal nonconsenting patients use the
+unchanged primary-only booking flow. Payments, surgery, urgent requests,
+medical history and patient directory edits never enter the secondary queue.
 
-## Overflow protocol (not active)
+Admission uses the existing Neon booking rate limit, or a bounded independent
+D1 ledger on explicit capacity/read-only rejection. If both admission stores
+are unavailable, no new Drive request is accepted, even if Drive has space;
+this avoids uncontrolled public writes. The primary must remain readable for
+authorization and verified Drive connection. This is not complete database
+outage failover. Missing measurements are not assumed to be free capacity.
 
-`src/lib/clinic-storage-overflow.mjs` is a tested protocol prototype. It has no
-registered public intake endpoint and cannot save a patient request in production.
-The concrete adapters in `clinic-overflow-providers.mjs` can be exercised by the
-explicit doctor-only synthetic recovery check, but are not enabled for patients. It encrypts a minimal routine unpaid
-appointment request with a separate key, uses a stable opaque request ID,
-authenticates read-back, and never returns a confirmed appointment or queue
-number. Simulated D1 and Drive adapters exercise the full/unreachable behavior.
-A duplicate after an ambiguous provider write must reconcile by request ID
-across both providers. A conflict must be reviewed, not overwritten.
+## Recovery and cleanup
 
-Production activation requires all of the following:
+Daily reconciliation runs alongside the existing cron, and the doctor can
+manually import bounded batches. When Neon capacity remains critical, imports
+wait. Each encrypted request has a deterministic primary appointment ID and
+authenticated fingerprint, so duplicates across providers or retries do not
+allocate multiple queue numbers. Existing same-phone/day booking conflicts are
+flagged for explicit doctor review without deleting the request. Incompatible
+or expired preferred times require a new schedule. Doctor-only review can
+inspect the limited contact data and retry import; payment or clinical history
+is not included. No automatic appointment confirmation occurs.
 
-1. Doctor/custodian confirms the dedicated clinic Google account (not personal
-   content storage), authorized folder, backup retention and recovery key
-   custody. Secure independent access to that folder must remain available if
-   Neon cannot be read. Do not expose OAuth or encryption keys to the browser.
-2. Provision a separate D1 queue table with bounded ciphertext entries and
-   stable primary keys. Implement/test real Drive app-specific folder adapters,
-   correctly handling quota errors and ambiguous create responses. Test both
-   providers with synthetic writes, readback, recovery, and cleanup.
-3. Public request intake must obtain explicit consent for encrypted cloud
-   queuing, validate the usual routine appointment rules, rate-limit
-   independently of Neon and honor the owner-controlled intake gate. Never
-   queue payment details or confirmed slot assignments on nontransactional
-   storage. The receipt must distinguish queued from received/confirmed.
-4. Implement a recoverable reconciliation worker using the existing clinic
-   booking transaction, stable request IDs, date and clinic-hour validation,
-   manual conflict review and no duplicate queue numbers. Test primary-full,
-   service outages, retries, recovery, missing encryption key, all-full, and
-   rollback in a non-production environment. A daily free cron is not immediate
-   reconciliation; display the delay honestly.
-5. Do not redirect clinical record edits, medical histories, payments or
-   concurrent slot confirmations into unrelated databases. A true all-feature
-   failover requires a compatible transactional standby and single-writer
-   coordination, or a separately designed and tested migration.
+After verifying the exact primary receipt, the source is marked imported,
+not deleted. No automated clinical-data deletion is enabled. Real clinical
+record archival still follows ops/CLINIC_ARCHIVE.md: two independent verified
+recoverable copies outside the source, retention and legal-hold review,
+custodian approval and exact-version deletion. If all three stores fill up,
+separate external encrypted archive capacity is needed before real record
+deletion. Do not delete personal Drive files or other folders. D1's technical
+admission counters expire; the recovery check removes only its own exact dummy
+row and sends its own exact Drive dummy file to trash.
 
-## Doctor-controlled cleanup of three stores
+The encryption root is the same active clinic key used by staff authentication
+and Drive authorization, with domain-separated overflow key derivation. Retain
+the appropriate root securely for recovery; rotation requires a tested key
+migration. Never print or commit credentials.
 
-Use existing `ops/CLINIC_ARCHIVE.md` for eligible closed clinical records.
-Before removing real medical data from **any** storage, verify two independently
-recoverable encrypted copies outside the source; preserve the retention policy,
-legal holds and audit trail, then delete precisely the authorized version.
-The archive evidence policy in the prototype is a guard, not a deletion API.
-Unverified replicas and unverified Drive files are never eligible for deletion.
-If all three stores are full, a separately controlled encrypted archive (for
-example two independent offline copies) is necessary before reclaiming capacity.
-A copy elsewhere in the same full pool does not create new space. No automatic
-deletion, permanent patient-data deletion or personal Drive cleanup is enabled.
+## Verification status
+
+Actual synthetic D1 and Drive write/read/cleanup verified by the doctor on
+31 December 2026 before the routine intake integration. Local tests cover
+primary capacity, provider fallback, authorization, duplicate reconciliation,
+expired dates, conflicting requests, provider queries and SQLite admission.
+Production patient overflow remains disabled until explicit doctor authorization
+with another fresh check. No actual patient requests are created during testing.
+
+Full transactional all-feature failover requires a compatible standby with
+single-writer coordination and tested recovery. Google Drive is file storage
+and D1 is SQLite; they do not replace PostgreSQL transactions.

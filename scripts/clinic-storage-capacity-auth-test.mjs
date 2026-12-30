@@ -51,6 +51,13 @@ test('Admin sees quota state only; doctor keeps details and disk-full maintenanc
   const consent={confirm:'TEST_SYNTHETIC_STORAGE_ONLY'};
   assert.equal((await request('storage-recovery-test','POST',consent)).status,401);
   assert.equal((await request('storage-recovery-test','POST',consent,admin)).status,403);
+  assert.equal((await request('storage-overflow-policy','GET',undefined,admin)).status,403);
+  assert.equal((await request('storage-overflow-policy','POST',{confirm:'ENABLE_ROUTINE_ENCRYPTED_OVERFLOW'},admin)).status,403);
+  assert.equal((await request('storage-overflow-reconcile','POST',{confirm:'RECONCILE_ROUTINE_REQUESTS_ONLY'},admin)).status,403);
+  assert.equal((await request('storage-overflow-review','POST',{confirm:'VIEW_ROUTINE_OVERFLOW_REVIEW'},admin)).status,403);
+  assert.equal((await request('storage-overflow-public-status')).body.available,false);
+  assert.equal((await request('book-resilient','POST',{cloudConsent:true,consent:true})).status,503);
+
   assert.equal((await request('storage-recovery-test','POST',{...consent,patient:'must not be accepted'},doctor)).status,400);
   assert.equal((await request('storage-recovery-test','POST',consent,doctor,'https://untrusted.invalid')).status,403);
   assert.equal((await request('storage-recovery-test','POST',consent,doctor)).status,503);
