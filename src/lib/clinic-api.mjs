@@ -395,7 +395,7 @@ export async function handle(req,action){try{
   if(!connection)return reply({status:'not_connected',checkedAt});
   const verifiedAt=new Date(connection.verified_at).toISOString();
   try{const metrics=await driveMonitoring(driveConfig(),connection);return reply({status:'connected',checkedAt,verifiedAt,...metrics,backupsEnabled:false})}
-  catch(e){const reason=['invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply({status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
+  catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply({status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
  }
  if(action==='database-storage'&&method==='GET'){
   await staff(req,db,['admin','doctor']);if(!db.storageMetrics)fail(503,'Storage monitoring requires PostgreSQL');
@@ -795,3 +795,4 @@ export async function handle(req,action){try{
  if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerClinicWithAI(text(b.message,1000,true),b.consent===true))}
  fail(404,'Unknown endpoint');
  }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status);console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}
+
