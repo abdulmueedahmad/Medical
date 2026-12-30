@@ -18,11 +18,25 @@
   or payment data are removed. D1/Drive cleanup remains blocked for real records
   until the custodian can prove recovery from independent archive copies.
 
+## Provider recovery check (doctor-only)
+
+Open Database Management → Verify secondary storage recovery. Confirm the
+synthetic-only checkbox and run the check. This calls the real D1 REST API and
+the verified clinic-only Drive folder, using a domain-separated key derived
+from the existing replica key. It provisions an isolated D1 queue table,
+writes an authenticated encrypted dummy, reads and decrypts it, then removes
+the exact synthetic row. In Drive it writes an app-marked ciphertext file in
+the authorized clinic folder, reads it back and trashes only the exact dummy
+file created by that test. No personal files are listed or read. A failed check
+may leave a dummy artifact; never bulk-delete. Results are scoped to this check
+and must be reviewed by the clinic custodian before enabling patient data.
+
 ## Overflow protocol (not active)
 
 `src/lib/clinic-storage-overflow.mjs` is a tested protocol prototype. It has no
-registered production endpoint, does not contact cloud providers, and cannot
-save a patient request in production. It encrypts a minimal routine unpaid
+registered public intake endpoint and cannot save a patient request in production.
+The concrete adapters in `clinic-overflow-providers.mjs` can be exercised by the
+explicit doctor-only synthetic recovery check, but are not enabled for patients. It encrypts a minimal routine unpaid
 appointment request with a separate key, uses a stable opaque request ID,
 authenticates read-back, and never returns a confirmed appointment or queue
 number. Simulated D1 and Drive adapters exercise the full/unreachable behavior.

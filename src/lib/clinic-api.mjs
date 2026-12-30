@@ -1,6 +1,7 @@
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
 import {maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
+import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck} from './clinic-overflow-providers.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
 import {answerClinicWithAI} from './clinic-chat-ai.mjs';
@@ -401,6 +402,20 @@ export async function handle(req,action){try{
   const verifiedAt=new Date(connection.verified_at).toISOString();
   try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
   catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply(signalOnly?{status:'unavailable',checkedAt,capacityState:'unknown'}:{status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
+ }
+ // The only production entry into the provider adapters is this explicit
+ // doctor-only synthetic recovery check. It cannot accept patient payloads.
+ if(action==='storage-recovery-test'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  if(b.confirm!=='TEST_SYNTHETIC_STORAGE_ONLY'||Object.keys(b).some(k=>k!=='confirm'))fail(400,'Confirm synthetic storage test only');
+  if(process.env.VERCEL_ENV!=='production')fail(503,'Provider test is available only in production');
+  if(!await storageRateGuard(()=>rate(db,req,'storage-recovery-test',2,900,session.role),'recovery-test:'+session.role))fail(429,'Try again later');
+  let queueKey;try{queueKey=providerQueueKey()}catch{fail(503,'Overflow encryption configuration missing')}
+  const [d1,drive]=await Promise.all([
+   runProviderRecoveryCheck({name:'d1',key:queueKey,createProvider:async()=>d1OverflowProvider(process.env,fetch,'synthetic')}),
+   runProviderRecoveryCheck({name:'drive',key:queueKey,createProvider:async()=>{const connection=await db.driveConnection?.();return driveOverflowProvider(connection,process.env,fetch,'synthetic')}})
+  ]);
+  return reply({d1,drive,checkedAt:now(),patientDataTransferred:false,automaticOverflowEnabled:false});
  }
  // Capacity maintenance never deletes appointments, patients, medical history,
  // payment data, or audit records; it is separate from clinical archival.
