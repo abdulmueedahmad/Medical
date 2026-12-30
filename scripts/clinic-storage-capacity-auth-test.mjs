@@ -48,6 +48,13 @@ test('Admin sees quota state only; doctor keeps details and disk-full maintenanc
   };
   assert.equal((await request('storage-drive-signal')).status,401);
   assert.equal((await request('google-drive-monitoring','GET',undefined,admin)).status,403);
+  const consent={confirm:'TEST_SYNTHETIC_STORAGE_ONLY'};
+  assert.equal((await request('storage-recovery-test','POST',consent)).status,401);
+  assert.equal((await request('storage-recovery-test','POST',consent,admin)).status,403);
+  assert.equal((await request('storage-recovery-test','POST',{...consent,patient:'must not be accepted'},doctor)).status,400);
+  assert.equal((await request('storage-recovery-test','POST',consent,doctor,'https://untrusted.invalid')).status,403);
+  assert.equal((await request('storage-recovery-test','POST',consent,doctor)).status,503);
+
   const signal=await request('storage-drive-signal','GET',undefined,admin);
   assert.equal(signal.body.capacityState,'full');assert.deepEqual(Object.keys(signal.body).sort(),['capacityState','checkedAt','status']);
   const detailed=await request('google-drive-monitoring','GET',undefined,doctor);
