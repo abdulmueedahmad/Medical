@@ -20,7 +20,7 @@ const {handle}=await import('../src/lib/clinic-api.mjs');
 const {store}=await import('../src/lib/clinic-store.mjs');
 const db=await store();
 async function request(action,method='GET',payload,cookie='',origin='http://localhost:3000'){
- const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin,'content-type':'application/json',cookie},...(payload?{body:JSON.stringify(payload)}:{})}),action);
+ const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin,'content-type':'application/json',cookie},...(payload?{body:JSON.stringify(payload)}:{})}),action.split('?')[0]);
  return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]};
 }
 async function login(role){const r=await request('login','POST',{role,phone:process.env[`CLINIC_${role.toUpperCase()}_LOGIN_PHONE`],password:role+'-test-pass'});assert.equal(r.status,200);return r.cookie;}
@@ -55,6 +55,15 @@ test('Admin sees quota state only; doctor keeps details and disk-full maintenanc
   assert.equal((await request('storage-overflow-policy','POST',{confirm:'ENABLE_ROUTINE_ENCRYPTED_OVERFLOW'},admin)).status,403);
   assert.equal((await request('storage-overflow-reconcile','POST',{confirm:'RECONCILE_ROUTINE_REQUESTS_ONLY'},admin)).status,403);
   assert.equal((await request('storage-overflow-review','POST',{confirm:'VIEW_ROUTINE_OVERFLOW_REVIEW'},admin)).status,403);
+  for(const role of ['',admin]){
+   const status=role?403:401;
+   assert.equal((await request('secondary-storage-maintenance?source=d1','GET',undefined,role)).status,status);
+   assert.equal((await request('secondary-storage-maintenance','POST',{confirm:'RECLAIM_SECONDARY_TECHNICAL_ONLY',source:'drive'},role)).status,status);
+  }
+  assert.equal((await request('secondary-storage-maintenance','POST',{source:'drive',confirm:'DELETE_ALL'},doctor)).status,400);
+  assert.equal((await request('secondary-storage-maintenance','POST',{source:'drive',confirm:'RECLAIM_SECONDARY_TECHNICAL_ONLY'},doctor,'https://untrusted.invalid')).status,403);
+  assert.equal((await request('secondary-storage-maintenance?source=d1','GET',undefined,doctor)).status,503);
+
   assert.equal((await request('storage-overflow-public-status')).body.available,false);
   assert.equal((await request('book-resilient','POST',{cloudConsent:true,consent:true})).status,503);
 

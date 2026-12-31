@@ -77,3 +77,7 @@ with another fresh check. No actual patient requests are created during testing.
 Full transactional all-feature failover requires a compatible standby with
 single-writer coordination and tested recovery. Google Drive is file storage
 and D1 is SQLite; they do not replace PostgreSQL transactions.
+
+## Doctor secondary-storage technical maintenance
+
+The Doctor dashboard provides separate preview and explicit confirmation for D1 and the verified clinic-only Drive folder. A 15-minute preview is cryptographically bound to the exact bounded selection and account/database binding. D1 is limited to expired admission counters and authenticated synthetic recovery artifacts older than 24 hours. Drive is limited to app-marked, owned, exact authenticated recovery dummy files older than 24 hours, including eligible files in Trash. A confirmed Drive dummy deletion is permanent; no whole-folder or whole-Trash deletion is available. Pending/imported requests, patient records, backups, payments, personal files, unverified objects and all other documents are excluded. The API requires doctor authorization, origin checks, a durable pre-deletion audit entry and a fresh preview. If capacity prevents audit, or the selection/provider changes, cleanup must stop and be re-previewed. Provider allocated storage need not decrease immediately. This is technical housekeeping, not clinical archival or full failover; the existing clinical archive workflow remains separate.
