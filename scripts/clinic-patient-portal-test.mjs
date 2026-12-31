@@ -17,7 +17,7 @@ for(const role of ['admin','doctor']){const salt=randomBytes(16).toString('hex')
 const {handle}=await import('../src/lib/clinic-api.mjs');
 const {store}=await import('../src/lib/clinic-store.mjs');
 const db=await store();
-async function request(action,method='GET',payload,cookie='',origin='http://localhost:3000'){
+async function request(action,method='GET',payload,cookie='',origin=process.env.CLINIC_ORIGIN){
  const r=await handle(new Request('http://localhost:3000/api/clinic/'+action,{method,headers:{origin,'content-type':'application/json',cookie},...(payload?{body:JSON.stringify(payload)}:{})}),action.split('?')[0]);
  return {status:r.status,body:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0],cache:r.headers.get('Cache-Control')};
 }
@@ -101,5 +101,80 @@ test('private portal, appointment tracking and availability protect clinical dat
   await db.update('patients',patientId,{archivedAt:new Date().toISOString()});
   assert.equal((await request('patient-portal-view','POST',{code:other.body.code})).status,403);
  });
+});
+test('email OTP requires a verified private identity, preserves approved-only scope and consumes codes atomically',async()=>{
+ const originalFetch=globalThis.fetch,oldOrigin=process.env.CLINIC_ORIGIN;
+ const delivered=[];
+ try{
+  process.env.CLINIC_ORIGIN='https://clinic.example';
+  process.env.CLINIC_STAFF_RECOVERY_ENABLED='1';
+  process.env.CLINIC_RESEND_API_KEY='isolated-not-real';
+  process.env.CLINIC_RESEND_FROM='clinic@example.test';
+  globalThis.fetch=async(url,options)=>{
+   assert.equal(url,'https://api.resend.com/emails');const body=JSON.parse(options.body);
+   assert.equal(body.subject,'Clinic verification code');assert.ok(!body.text.includes('PRIVATE_'));assert.match(body.text,/\b\d{6}\b/);
+   delivered.push({email:body.to[0],code:body.text.match(/\b\d{6}\b/)[0]});return new Response(JSON.stringify({id:'mock-delivery'}),{status:200});
+  };
+  const doctor=await login('doctor'),admin=await login('admin');
+  const patient=(await request('patient','POST',{name:'Synthetic OTP patient',phone:'03005550125'},doctor)).body.id;
+  const patient2=(await request('patient','POST',{name:'Other synthetic patient',phone:'03005550126'},doctor)).body.id;
+  const day=Array.from({length:7},(_,i)=>new Date(Date.parse(clinicToday())+(i+1)*86400000).toISOString().slice(0,10)).find(d=>clinicTimeSlots(d).length>0);
+  const slot=clinicTimeSlots(day)[0];
+  const booked=await request('book','POST',{firstName:'Synthetic',lastName:'OTP',phone:'03005550127',preferredDate:day,preferredTime:slot,service:'Clinic appointment',urgency:'routine',consent:true});
+  assert.equal(booked.status,201);
+  await db.update('appointments',booked.body.id,{patientId:patient,status:'completed'});
+  const bookingId=booked.body.bookingId,email='patient@example.test';
+  const release={patientId:patient,summary:'PRIVATE_APPROVED_SUMMARY',medicines:'PRIVATE_APPROVED_MEDICINES',password:'doctor-test-pass',confirm:'IDENTITY_VERIFIED_AND_CONTENT_APPROVED',mode:'email_otp_v1',email,emailConfirm:'EXCLUSIVE_PATIENT_EMAIL_VERIFIED'};
+  assert.equal((await request('patient-portal-release','POST',release,admin)).status,403);
+  assert.equal((await request('patient-portal-release','POST',{...release,emailConfirm:false},doctor)).status,400);
+  const approved=await request('patient-portal-release','POST',release,doctor);assert.equal(approved.status,201);assert.match(approved.body.portalId,/^PT1-[A-Za-z0-9_-]{43}$/);assert.ok(!approved.body.code);
+  const second=await request('patient-portal-release','POST',{...release,summary:'PRIVATE_SECOND_APPROVED'},doctor);assert.equal(second.status,201);assert.equal(second.body.portalId,approved.body.portalId);
+  await request('history','POST',{patientId:patient,visitDate:clinicToday(),diagnosis:'PRIVATE_UNAPPROVED_HISTORY'},doctor);
+  const other=await request('patient-portal-release','POST',{...release,patientId:patient2,summary:'PRIVATE_OTHER_PATIENT',email:'other@example.test'},doctor);assert.equal(other.status,201);
+  const start=(credential=bookingId,address=email)=>request('patient-portal-otp-start','POST',{credential,email:address});
+  const verify=(challenge,code,credential=bookingId,address=email)=>request('patient-portal-otp-verify','POST',{credential,email:address,challengeId:challenge,code});
+  assert.equal((await request('patient-portal-otp-start')).status,405);
+  assert.equal((await request('patient-portal-otp-start','POST',{credential:bookingId,email},'','https://evil.example')).status,403);
+  let fake=await start(bookingId,'wrong@example.test');assert.equal(fake.status,202);assert.equal(delivered.length,0);
+  fake=await start(other.body.portalId,email);assert.equal(fake.status,202);assert.equal(delivered.length,0);
+  const sent=await start();assert.equal(sent.status,202);assert.equal(sent.cache,'no-store');assert.equal(delivered.length,1);assert.equal(delivered[0].email,email);assert.deepEqual(Object.keys(sent.body).sort(),['challengeId','message']);
+  const secret=delivered[0].code,wrong=secret==='000000'?'111111':'000000';
+  assert.equal((await verify(sent.body.challengeId,wrong)).status,403);
+  assert.equal((await verify(sent.body.challengeId,secret,approved.body.portalId)).status,403);
+  assert.equal((await verify(sent.body.challengeId,secret,bookingId,'wrong@example.test')).status,403);
+  const simultaneous=await Promise.all([verify(sent.body.challengeId,secret),verify(sent.body.challengeId,secret)]);
+  assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,403]);
+  const viewed=simultaneous.find(r=>r.status===200);
+  assert.equal(viewed.cache,'no-store');assert.equal(viewed.body.items.length,2);
+  assert.ok(JSON.stringify(viewed.body).includes('PRIVATE_APPROVED_SUMMARY'));assert.ok(!JSON.stringify(viewed.body).includes('PRIVATE_UNAPPROVED_HISTORY'));assert.ok(!JSON.stringify(viewed.body).includes('PRIVATE_OTHER_PATIENT'));assert.ok(!JSON.stringify(viewed.body).includes(email));
+  const challenges=await db.list('audit',{action:'patient_portal_otp_v1',target:patient});
+  assert.equal(challenges[0].state,'consumed');assert.equal(challenges[0].proof,'');
+  const ready=()=>db.update('audit',challenges[0].id,{createdAt:new Date(Date.now()-61000).toISOString()});
+  const grants=await db.list('audit',{action:'patient_portal_release_v1',target:patient});
+  assert.ok(grants.every(g=>!JSON.stringify(g).includes('PRIVATE_APPROVED')));
+  assert.equal((await request('patient-portal-view','POST',{code:grants[0].id})).status,403);
+  await ready();
+  const sent2=await start(approved.body.portalId);assert.equal(delivered.length,2);
+  await db.update('audit',challenges[0].id,{expiresAt:'2000-01-01T00:00:00Z'});
+  assert.equal((await verify(sent2.body.challengeId,delivered[1].code,approved.body.portalId)).status,403);
+  await ready();
+  const sent3=await start(approved.body.portalId);assert.equal(delivered.length,3);
+  const wrong3=delivered[2].code==='000000'?'111111':'000000';
+  for(let i=0;i<5;i++)assert.equal((await verify(sent3.body.challengeId,wrong3,approved.body.portalId)).status,403);
+  assert.equal((await verify(sent3.body.challengeId,delivered[2].code,approved.body.portalId)).status,403);
+  assert.equal((await db.get('audit',challenges[0].id)).state,'locked');
+  await ready();
+  const sent4=await start(approved.body.portalId);assert.equal(delivered.length,4);
+  for(const grant of grants)assert.equal((await request('patient-portal-revoke','POST',{id:grant.id,password:'doctor-test-pass'},doctor)).status,200);
+  assert.equal((await verify(sent4.body.challengeId,delivered[3].code,approved.body.portalId)).status,403);
+  const updated=await request('patient-portal-release','POST',{...release,email:'new@example.test'},doctor);
+  assert.equal(updated.status,201);assert.notEqual(updated.body.portalId,approved.body.portalId);
+  await ready();
+  await start(approved.body.portalId,'new@example.test');assert.equal(delivered.length,4);
+  assert.ok(await db.get('patients',patient));
+ }finally{
+  globalThis.fetch=originalFetch;process.env.CLINIC_ORIGIN=oldOrigin;
+  delete process.env.CLINIC_STAFF_RECOVERY_ENABLED;delete process.env.CLINIC_RESEND_API_KEY;delete process.env.CLINIC_RESEND_FROM;
+ }
 });
 test.after(()=>rmSync(dir,{recursive:true,force:true}));

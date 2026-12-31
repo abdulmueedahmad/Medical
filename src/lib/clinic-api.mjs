@@ -1,3 +1,4 @@
+import {EMAIL_RELEASE_MODE,EMAIL_RELEASE_MS,OTP_MS,OTP_ATTEMPTS,normalizePortalEmail,contactBinding,contactId,otpId,otpHash,makeCode,nonce,safeEqual,issuePatientPortalId,decodePatientPortalId,matchesPatientPortalId,activeEmailRelease} from './clinic-patient-otp.mjs';
 import {validateMeetLink,videoVisit,videoJoinWindow,videoBinding} from './clinic-video-visit.mjs';
 import {reminderConfig,reminderPolicyId,reminderStatus,runAppointmentReminders} from './clinic-appointment-reminders.mjs';
 import {mfaRecordId,mfaPendingId,newTotpSecret,matchTotp,newRecoveryCodes,recoveryCodeHash,matchRecoveryCode} from './clinic-mfa.mjs';
@@ -268,6 +269,48 @@ async function sendRecoveryCode(cfg,to,code,link){
  }
  }catch{fail(503,'Email verification temporarily unavailable. Try again later.')}
 }
+// Reuse the configured clinic mail sender, without changing provider or using SMS.
+function patientOtpConfig(){
+ if(process.env.VERCEL&&process.env.VERCEL_ENV!=='production')return null;
+ const cfg=recoveryConfig();
+ // The clinic's existing Resend SMTP key also supports the provider's HTTPS API.
+ if(cfg?.provider==='smtp'&&cfg.host==='smtp.resend.com'&&cfg.user==='resend')return {provider:'resend',apiKey:cfg.pass,from:cfg.from,origin:cfg.origin};
+ return cfg;
+}
+async function sendPatientOtp(cfg,to,code,challengeId){
+ const subject='Clinic verification code',message='Your one-time clinic verification code is '+code+'. It expires in 10 minutes. Do not share it. If you did not request it, ignore this email.';
+ if(cfg.provider==='resend'){
+  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+cfg.apiKey,'Content-Type':'application/json','Idempotency-Key':'patient-otp-'+challengeId},body:JSON.stringify({from:cfg.from,to:[to],subject,text:message}),signal:AbortSignal.timeout(10000)});
+  if(!r.ok||!(await r.json()).id)throw Error('Email unavailable');
+ }else{
+  const {default:nodemailer}=await import('nodemailer');
+  const transport=nodemailer.createTransport({host:cfg.host,port:cfg.port,secure:cfg.port===465,requireTLS:true,auth:{user:cfg.user,pass:cfg.pass},connectionTimeout:6000,greetingTimeout:6000,socketTimeout:8000});
+  const r=await transport.sendMail({from:cfg.from,to,subject,text:message});if(!r.accepted?.length)throw Error('Email unavailable');
+ }
+}
+async function resolveMedicalCredential(db,credential){
+ let patientId,contact;
+ const decoded=decodePatientPortalId(credential);
+ if(decoded){
+  patientId=decoded.patient;contact=await db.get('audit',contactId(key(),patientId));
+  if(!contact||!matchesPatientPortalId(key(),decoded,contact.version))return null;
+ }else{
+  // Status-only offline IDs never authorize medical access. Existing online ID
+  // can identify a linked, approved patient, but never unlock records alone.
+  let proof;try{proof=bookingAuth({bookingId:credential},true)}catch{return null}
+  const a=await db.get('appointments',proof.id);
+  if(!a||a.archivedAt||!['approved','completed'].includes(a.status)||!a.patientId||!(Date.parse(a.createdAt)+trackerLifetime>Date.now()))return null;
+  patientId=a.patientId;contact=await db.get('audit',contactId(key(),patientId));
+ }
+ if(!contact||contact.action!=='patient_portal_contact_v1'||contact.target!==patientId)return null;
+ const patient=await db.get('patients',patientId);
+ if(!patient||patient.archivedAt)return null;
+ return {patientId,contact};
+}
+async function eligibleEmailGrants(db,patientId,version){
+ const rows=await db.list('audit',{action:portalReleaseAction,target:patientId,state:'active',mode:EMAIL_RELEASE_MODE,contactVersion:version},100);
+ return rows.filter(row=>activeEmailRelease(row,version));
+}
 // Notify only the contact address supplied on the booking; never include clinical details.
 // Use only each role's verified recovery address; never expose it in the booking response.
 async function sendVerifiedStaffAlert(db,role,subject,message,idempotencyKey){
@@ -450,20 +493,38 @@ export async function handle(req,action){try{
   const patientId=text(b.patientId,80,true);
   if(b.confirm!=='IDENTITY_VERIFIED_AND_CONTENT_APPROVED')fail(400,'Doctor must verify identity and approve the exact information');
   const summary=text(b.summary,3000,true),medicines=text(b.medicines,2000),followUp=text(b.followUp,1000);
-  const code=randomBytes(32).toString('hex'),releaseId=hash(code),issuedAt=now(),expiresAt=new Date(Date.now()+portalLifetime).toISOString();
-  await db.queueTransaction(async tx=>{
+  const emailMode=b.mode===EMAIL_RELEASE_MODE;
+  if(b.mode!==undefined&&!emailMode)fail(400,'Invalid release method');
+  const to=emailMode?normalizePortalEmail(b.email):'';
+  if(emailMode&&(!to||b.emailConfirm!=='EXCLUSIVE_PATIENT_EMAIL_VERIFIED'))fail(400,'Verify the patient’s own email before approving access');
+  if(emailMode&&!patientOtpConfig())fail(503,'Clinic email verification is not configured. Contact the clinic owner.');
+  const code=randomBytes(32).toString('hex'),releaseId=hash(code),issuedAt=now(),expiresAt=new Date(Date.now()+(emailMode?EMAIL_RELEASE_MS:portalLifetime)).toISOString();
+  const portalId=await db.queueTransaction(async tx=>{
    const patient=await tx.get('patients',patientId);
    if(!patient||patient.archivedAt)fail(404,'Active patient not found');
-   await tx.insert('audit',{id:releaseId,action:portalReleaseAction,role:'doctor',target:patientId,createdAt:issuedAt,expiresAt,state:'active',releasedDetails:seal({summary,medicines,followUp})});
+   let contact=null;
+   if(emailMode){
+    const cid=contactId(key(),patientId),binding=contactBinding(key(),patientId,to);
+    contact=await tx.get('audit',cid);
+    if(!contact||contact.binding!==binding||b.rotatePortalId===true){
+     const next={id:cid,action:'patient_portal_contact_v1',role:'doctor',target:patientId,binding,emailEncrypted:seal({email:to}),version:nonce(),createdAt:issuedAt};
+     if(contact){await tx.update('audit',cid,next);await audit(tx,'doctor','patient_portal_contact_replaced',patientId)}
+     else await tx.insert('audit',next);
+     contact=next;
+    }
+   }
+   await tx.insert('audit',{id:releaseId,action:portalReleaseAction,role:'doctor',target:patientId,createdAt:issuedAt,expiresAt,state:'active',...(emailMode?{mode:EMAIL_RELEASE_MODE,contactVersion:contact.version}:{}),releasedDetails:seal({summary,medicines,followUp})});
    await audit(tx,'doctor','patient_portal_release_created',releaseId);
+   return emailMode?issuePatientPortalId(key(),patientId,contact.version):'';
   });
-  return reply({code,expiresAt},201);
+  return reply(emailMode?{portalId,expiresAt,mode:EMAIL_RELEASE_MODE}:{code,expiresAt},201);
  }
  if(action==='patient-portal-releases'&&method==='GET'){
   await staff(req,db,['doctor']);
   const patientId=text(new URL(req.url).searchParams.get('patientId'),80,true);
   const rows=await db.list('audit',{action:portalReleaseAction,target:patientId},100);
-  return reply({items:rows.map(r=>({id:r.id,createdAt:r.createdAt,expiresAt:r.expiresAt,state:r.state==='active'&&Date.parse(r.expiresAt)<=Date.now()?'expired':r.state}))});
+  const contact=await db.get('audit',contactId(key(),patientId));
+  return reply({emailAvailable:!!patientOtpConfig(),approvedEmail:contact?.emailEncrypted?unseal(contact.emailEncrypted).email:'',items:rows.map(r=>({id:r.id,createdAt:r.createdAt,expiresAt:r.expiresAt,mode:r.mode===EMAIL_RELEASE_MODE?'email':'code',state:r.state==='active'?(Date.parse(r.expiresAt)<=Date.now()?'expired':r.mode===EMAIL_RELEASE_MODE&&r.contactVersion!==contact?.version?'superseded':'active'):r.state}))});
  }
  if(action==='patient-portal-revoke'&&method==='POST'){
   const session=await staff(req,db,['doctor']);
@@ -483,12 +544,67 @@ export async function handle(req,action){try{
   await rate(db,req,'patient-portal-view',15,900);
   if(typeof b.code!=='string'||!/^[a-f0-9]{64}$/.test(b.code))fail(403,'Invalid or expired access code. Contact the clinic.');
   const row=await db.get('audit',hash(b.code));
-  if(!row||row.action!==portalReleaseAction||row.state!=='active'||!(Date.parse(row.expiresAt)>Date.now())||!row.releasedDetails)fail(403,'Invalid or expired access code. Contact the clinic.');
+  if(!row||row.action!==portalReleaseAction||row.mode===EMAIL_RELEASE_MODE||row.state!=='active'||!(Date.parse(row.expiresAt)>Date.now())||!row.releasedDetails)fail(403,'Invalid or expired access code. Contact the clinic.');
   const patient=await db.get('patients',row.target);
   if(!patient||patient.archivedAt)fail(403,'Invalid or expired access code. Contact the clinic.');
   const {summary,medicines,followUp}=unseal(row.releasedDetails);
   await audit(db,'patient','patient_portal_release_viewed',row.id);
   return reply({summary,medicines,followUp,expiresAt:row.expiresAt});
+ }
+ if(action==='patient-portal-otp-start'&&method==='POST'){
+  await rate(db,req,'patient-portal-otp-start',8,900);
+  const cfg=patientOtpConfig();if(!cfg)fail(503,'Email verification temporarily unavailable. Call the clinic if you need help.');
+  const credential=text(b.credential,80,true),to=normalizePortalEmail(b.email);
+  if(!to)fail(400,'Enter a valid email address');
+  const challengeId=nonce(),code=makeCode(),credentialHash=hash(credential);
+  // The same response is used regardless of a matching approved contact, grant,
+  // cooldown, quota, or actual delivery. Codes never enter logs or response.
+  const claim=await db.queueTransaction(async tx=>{
+   const access=await resolveMedicalCredential(tx,credential);
+   if(!access||!safeEqual(access.contact.binding,contactBinding(key(),access.patientId,to)))return null;
+   if(!(await eligibleEmailGrants(tx,access.patientId,access.contact.version)).length)return null;
+   const cid=otpId(key(),access.patientId),previous=await tx.get('audit',cid);
+   if(previous&&Date.now()-Date.parse(previous.createdAt)<60000)return null;
+   const day=today(),counterId='clinic-patient-otp-day:'+day,quota=await tx.get('audit',counterId),count=Number(quota?.count||0);
+   // Bounded recipient and shared sender usage. No quota consumption for unknown identities.
+   const recipientCount=previous?.day===day?Number(previous.dayCount||0):0;
+   if(!Number.isSafeInteger(count)||count>=25||!Number.isSafeInteger(recipientCount)||recipientCount>=5)return null;
+   const row={id:cid,action:'patient_portal_otp_v1',role:'system',target:access.patientId,challengeId,credentialHash,contactVersion:access.contact.version,proof:otpHash(key(),access.patientId,access.contact.version,credentialHash,challengeId,code),attempts:0,state:'sending',day,dayCount:recipientCount+1,createdAt:now(),expiresAt:new Date(Date.now()+OTP_MS).toISOString()};
+   if(previous)await tx.update('audit',cid,row);else await tx.insert('audit',row);
+   if(quota)await tx.update('audit',counterId,{count:count+1});else await tx.insert('audit',{id:counterId,action:'patient_portal_otp_quota_v1',role:'system',count:1,createdAt:now()});
+   return {cid};
+  });
+  if(claim){
+   let sent=false;try{await sendPatientOtp(cfg,to,code,challengeId);sent=true}catch{console.warn('Patient portal email delivery not confirmed')}
+   await db.queueTransaction(async tx=>{
+    const current=await tx.get('audit',claim.cid);
+    if(current?.challengeId===challengeId&&current.state==='sending')await tx.update('audit',claim.cid,sent?{state:'sent'}:{state:'failed',proof:''});
+   });
+  }
+  return reply({challengeId,message:'If your details match an approved record and email delivery is available, a code will arrive shortly. Check spam or contact the clinic if needed.'},202);
+ }
+ if(action==='patient-portal-otp-verify'&&method==='POST'){
+  await rate(db,req,'patient-portal-otp-verify',15,900);
+  const credential=text(b.credential,80,true),to=normalizePortalEmail(b.email),challengeId=text(b.challengeId,48,true),code=text(b.code,6,true);
+  if(!to||!/^\d{6}$/.test(code)||! /^[a-f0-9]{48}$/.test(challengeId))fail(403,'Invalid or expired verification code.');
+  const credentialHash=hash(credential);
+  const result=await db.queueTransaction(async tx=>{
+   const access=await resolveMedicalCredential(tx,credential);
+   if(!access||!safeEqual(access.contact.binding,contactBinding(key(),access.patientId,to)))return null;
+   const cid=otpId(key(),access.patientId),row=await tx.get('audit',cid);
+   if(!row||row.state!=='sent'||row.challengeId!==challengeId||row.contactVersion!==access.contact.version||row.credentialHash!==credentialHash||!(Date.parse(row.expiresAt)>Date.now())||!Number.isInteger(row.attempts)||row.attempts>=OTP_ATTEMPTS)return null;
+   const expected=otpHash(key(),access.patientId,access.contact.version,credentialHash,challengeId,code);
+   if(!safeEqual(row.proof,expected)){
+    const attempts=row.attempts+1;await tx.update('audit',cid,{attempts,...(attempts>=OTP_ATTEMPTS?{state:'locked',proof:''}:{})});return null;
+   }
+   const grants=await eligibleEmailGrants(tx,access.patientId,access.contact.version);
+   await tx.update('audit',cid,{state:'consumed',proof:'',consumedAt:now()});
+   if(!grants.length)return null;
+   await audit(tx,'patient','patient_portal_otp_viewed',access.patientId);
+   return grants.map(g=>{const {summary,medicines,followUp}=unseal(g.releasedDetails);return {summary,medicines,followUp,createdAt:g.createdAt,expiresAt:g.expiresAt}});
+  });
+  if(!result)fail(403,'Invalid or expired verification code. Request a new code if needed.');
+  return reply({items:result});
  }
  if(action==='storage-overflow-public-status'&&method==='GET'){
   const policy=await readOverflowPolicy(db);return reply({available:policy.enabled===true&&await clinicLiveIntakeReady(db)});

@@ -11,7 +11,7 @@ const readActions = new Set([
  'staff-mfa-status','storage-drive-signal','storage-overflow-policy','storage-overflow-public-status','visit-record-directory'
 ]);
 const writeActions = new Set([
- 'appointment-archive','appointment-status','appointment-change-request','appointment-change-review','appointment-reminder-preference','appointment-reminder-policy','appointment-video-link','patient-portal-release','patient-portal-revoke','patient-portal-view','approve','book','book-resilient','chat','complete','database-maintenance',
+ 'appointment-archive','appointment-status','appointment-change-request','appointment-change-review','appointment-reminder-preference','appointment-reminder-policy','appointment-video-link','patient-portal-release','patient-portal-revoke','patient-portal-view','patient-portal-otp-start','patient-portal-otp-verify','approve','book','book-resilient','chat','complete','database-maintenance',
  'gateway-jazzcash-sandbox-checkout','gateway-jazzcash-sandbox-inquiry','gateway-live-config','gateway-preview-config',
  'gateway-sandbox-test','history','link','login','logout','medical-archive-move','medical-archive-policy',
  'medical-archive-prepare','medical-archive-restore','medical-archive-view','offline-book','offline-history-sync',
