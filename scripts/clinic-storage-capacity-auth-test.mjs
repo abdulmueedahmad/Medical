@@ -63,6 +63,13 @@ test('Admin sees quota state only; doctor keeps details and disk-full maintenanc
   assert.equal((await request('secondary-storage-maintenance','POST',{source:'drive',confirm:'DELETE_ALL'},doctor)).status,400);
   assert.equal((await request('secondary-storage-maintenance','POST',{source:'drive',confirm:'RECLAIM_SECONDARY_TECHNICAL_ONLY'},doctor,'https://untrusted.invalid')).status,403);
   assert.equal((await request('secondary-storage-maintenance?source=d1','GET',undefined,doctor)).status,503);
+  for(const role of ['',admin]){
+   const status=role?403:401;
+   for(const action of ['medical-archive-policy','medical-archive-list?patientId=synthetic'])assert.equal((await request(action,'GET',undefined,role)).status,status);
+   for(const action of ['medical-archive-policy','medical-archive-prepare','medical-archive-move','medical-archive-view','medical-archive-restore'])assert.equal((await request(action,'POST',{confirm:'TEST_ONLY'},role)).status,status);
+  }
+  assert.equal((await request('medical-archive-policy','GET',undefined,doctor)).status,503);
+
 
   assert.equal((await request('storage-overflow-public-status')).body.available,false);
   assert.equal((await request('book-resilient','POST',{cloudConsent:true,consent:true})).status,503);
