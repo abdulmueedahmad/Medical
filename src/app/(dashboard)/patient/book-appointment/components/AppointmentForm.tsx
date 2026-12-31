@@ -11,13 +11,18 @@ import {
 import React, { useEffect, useState, useRef } from 'react';
 import {clinicTimeSlots,isFutureClinicAppointmentTime,clinicDay,clinicToday,CLINIC_HOURS_TEXT} from '@/lib/clinic-hours.mjs';
 
-type OfflineReceipt={id:string;state:'pending'|'received'|'attention';receipt?:{id:string;queueNumber:number;dateNeedsConfirmation:boolean};error?:string};
+type OfflineReceipt={id:string;state:'pending'|'received'|'attention';receipt?:{id:string;queueNumber:number;dateNeedsConfirmation:boolean;bookingId?:string};error?:string};
 type OfflineBooking={queue:(p:Record<string,unknown>)=>Promise<string>;status:()=>Promise<OfflineReceipt|null>;flush:()=>Promise<void>;dismiss:()=>Promise<void>};
 const offlineBooking=()=> (window as Window & {ClinicOfflineBooking?:OfflineBooking}).ClinicOfflineBooking;
+function BookingIdReceipt({bookingId,queued=false}:{bookingId:string;queued?:boolean}){
+ const [copyState,setCopyState]=useState('');
+ async function copy(){try{await navigator.clipboard.writeText(bookingId);setCopyState('Booking ID copied.')}catch{setCopyState('Select the Booking ID above to copy it manually.');}}
+ return <div className="mt-4 space-y-3 rounded-xl border border-teal-200 bg-white p-4"><p className="font-semibold text-teal-900">Your Booking ID</p><p className="select-all break-all rounded-lg bg-slate-100 p-3 font-mono text-sm text-slate-900">{bookingId}</p><button type="button" onClick={()=>void copy()} className="rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white">Copy Booking ID</button>{copyState&&<p role="status" className="text-sm">{copyState}</p>}<p className="text-sm">{queued?'Use this ID after your request is imported into the main database.':'Paste this ID in the patient portal to check if your appointment is pending or confirmed, including the confirmed date and time.'} Keep it private; it is valid for 90 days after the booking is recorded.</p><a className="block font-semibold underline text-teal-800" href="/patient-portal">Check appointment status</a></div>
+}
 const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   const [offlineState,setOfflineState]=useState<OfflineReceipt|null>(null);
   const [offlineConsent,setOfflineConsent]=useState(false);
-  const [cloudAvailable,setCloudAvailable]=useState(false),[cloudConsent,setCloudConsent]=useState(false),[cloudReceipt,setCloudReceipt]=useState<string|null>(null);
+  const [cloudAvailable,setCloudAvailable]=useState(false),[cloudConsent,setCloudConsent]=useState(false),[cloudReceipt,setCloudReceipt]=useState<string|null>(null),[cloudBookingId,setCloudBookingId]=useState('');
   const cloudToken=useRef('');
   useEffect(()=>{if(paymentOnly)return;let live=true;fetch('/api/clinic/storage-overflow-public-status',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(live)setCloudAvailable(d?.available===true)}).catch(()=>{});return ()=>{live=false}},[paymentOnly]);
 
@@ -34,7 +39,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   const [payment, setPayment] = useState<{id:string;token:string;method:'jazzcash'|'easypaisa';accountName:string;accountNumber:string;amount:number;test:boolean}|null>(null);
   const [reference,setReference] = useState('');
   const [paymentSubmitted,setPaymentSubmitted] = useState(false);
-  const [booking,setBooking] = useState<{id:string;queueNumber:number;trackingCode?:string}|null>(null);
+  const [booking,setBooking] = useState<{id:string;queueNumber:number;trackingCode?:string;bookingId?:string}|null>(null);
   const [submittedReference,setSubmittedReference] = useState('');
   useEffect(()=>{if(booking){document.getElementById('appointment-result')?.scrollIntoView({block:'start'});document.getElementById('appointment-result')?.focus({preventScroll:true});}},[booking,paymentSubmitted]);
   useEffect(()=>{
@@ -121,11 +126,11 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
       if(resilient&&!cloudToken.current)cloudToken.current=crypto.randomUUID();
       const response = await fetch(resilient?'/api/clinic/book-resilient':'/api/clinic/book', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...formData,service,consent,...(resilient?{cloudConsent:true,requestToken:cloudToken.current}:{}),...(surgeryId?{surgeryId}:{}),...(online&&!surgeryId&&formData.urgency==='routine'&&service.toLowerCase()==='clinic appointment'?{paymentMethod:online}:{})})});
       const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
-      if(resilient&&response.status===202&&data.state==='queued_not_confirmed'&&/^[a-f0-9]{64}$/.test(data.requestId)){setCloudReceipt(data.requestId);setFormData(prev=>Object.fromEntries(Object.entries(prev).map(([k,v])=>[k,k==='urgency'?v:''])) as typeof prev);setConsent(false);setCloudConsent(false);setNotice('');return;}
+      if(resilient&&response.status===202&&data.state==='queued_not_confirmed'&&/^[a-f0-9]{64}$/.test(data.requestId)){setCloudReceipt(data.requestId);setCloudBookingId(typeof data.bookingId==='string'?data.bookingId:'');setFormData(prev=>Object.fromEntries(Object.entries(prev).map(([k,v])=>[k,k==='urgency'?v:''])) as typeof prev);setConsent(false);setCloudConsent(false);setNotice('');return;}
       if(!data.id||!Number.isSafeInteger(data.queueNumber))throw Error('The clinic could not verify a booking receipt. Contact the clinic before retrying.');
-      setBooking({id:data.id,queueNumber:data.queueNumber,trackingCode:typeof data.trackingCode==='string'?data.trackingCode:undefined});
-      if(data.payment){setPayment({id:data.id,...data.payment});setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Complete the payment steps below. Your appointment is not yet confirmed.');}
-      else setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Pending admin approval; please wait for the clinic to confirm your time.');
+      setBooking({id:data.id,queueNumber:data.queueNumber,trackingCode:typeof data.trackingCode==='string'?data.trackingCode:undefined,bookingId:typeof data.bookingId==='string'?data.bookingId:undefined});
+      if(data.payment){setPayment({id:data.id,...data.payment});setNotice('Request saved. Queue #'+data.queueNumber+'. Complete the payment steps below. Your appointment is not yet confirmed.');}
+      else setNotice('Request saved. Queue #'+data.queueNumber+'. Pending admin approval; please wait for the clinic to confirm your time.');
       setWa('https://wa.me/923072027492?text='+encodeURIComponent('Appointment queue #'+data.queueNumber+'. Reference: '+data.id+'. Please confirm my appointment.'));
     } catch(error) {setNotice(error instanceof Error?error.message:'Unable to save appointment. Please try again.');} finally {setBusy(false);}
   };
@@ -155,11 +160,12 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
         {!booking&&surgeryId&&<div className="mb-5 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950"><p className="font-semibold">Selected procedure: {service}</p><p className="mt-1 text-sm">This request is for a surgical consultation. The doctor will confirm suitability, price and the operation date.</p></div>}
         {!paymentOnly&&offlineState&&<section className="rounded-xl border bg-amber-50 p-4 space-y-3 mb-5" role="status">
           <h3 className="font-bold">Offline appointment status</h3>
-          <p>{offlineState.state==='pending'?'Saved on this device — not yet received by the clinic. Reconnect to send automatically.':offlineState.state==='received'?'Received by clinic. Queue #'+offlineState.receipt?.queueNumber+'. Reference: '+offlineState.receipt?.id+'. Await confirmation.'+(offlineState.receipt?.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):offlineState.error}</p>
+          <p>{offlineState.state==='pending'?'Saved on this device — not yet received by the clinic. Reconnect to send automatically.':offlineState.state==='received'?'Received by clinic. Queue #'+offlineState.receipt?.queueNumber+'. '+(offlineState.receipt?.bookingId?'Await confirmation.':'Reference: '+offlineState.receipt?.id+'. Await confirmation.')+(offlineState.receipt?.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):offlineState.error}</p>
+          {offlineState.state==='received'&&offlineState.receipt?.bookingId&&<BookingIdReceipt bookingId={offlineState.receipt.bookingId}/>}
           {offlineState.state==='pending'?<button type="button" className="underline" onClick={()=>offlineBooking()?.flush().catch(()=>setNotice('Not sent yet. Check your connection.'))}>Retry delivery</button>:<button type="button" className="underline" onClick={()=>{if(window.confirm('Remove local receipt or failed request? Contact clinic before submitting again.'))void offlineBooking()?.dismiss()}}>Dismiss receipt / failed request</button>}
           <p><a href="tel:+923356372826" className="underline">Call clinic</a> if you need assistance. Do not clear browser storage while pending.</p>
         </section>}
-        {cloudReceipt&&<section role="status" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3"><h3 className="text-xl font-bold">Appointment request securely queued</h3><p>The main database is at capacity or temporarily read-only. Your routine request was stored encrypted in clinic secondary storage. It has no queue number or confirmed time yet. The clinic will import it when the main database is available.</p><p className="break-all">Keep this reference: <strong>{cloudReceipt}</strong></p><p>Do not book again or transfer a payment for this request. Call the clinic if the appointment is urgent or the preferred time is near.</p><a className="underline" href="tel:+923356372826">Call clinic</a></section>}
+        {cloudReceipt&&<section role="status" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3"><h3 className="text-xl font-bold">Appointment request securely queued</h3><p>The main database is at capacity or temporarily read-only. Your routine request was stored encrypted in clinic secondary storage. It has no queue number or confirmed time yet. The clinic will import it when the main database is available.</p>{cloudBookingId?<><BookingIdReceipt bookingId={cloudBookingId} queued/><details className="text-sm"><summary className="cursor-pointer">Reference for clinic support</summary><p className="break-all">{cloudReceipt}</p></details></>:<p className="break-all">Keep this reference: <strong>{cloudReceipt}</strong></p>}<p>Do not book again or transfer a payment for this request. Call the clinic if the appointment is urgent or the preferred time is near.</p><a className="underline" href="tel:+923356372826">Call clinic</a></section>}
         <p className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">This clinic does not provide emergency services. For a medical emergency, call <a className="underline font-semibold" href="tel:1122">Rescue 1122</a> or visit a hospital emergency department.</p>
         {!booking&&!offlineState&&!cloudReceipt&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
@@ -411,7 +417,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
             </label>
             {consentError&&<p id="appointment-consent-error" role="alert" className="mt-2 font-medium text-red-700">Please tick the consent checkbox above before continuing.</p>}
           </div>
-          {!paymentOnly&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={offlineConsent} onChange={e=>setOfflineConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>Allow encrypted storage of booking and contact details on this device if offline (routine requests only; symptoms and address are not queued). Your request will be sent when internet returns. Use a private device; do not clear storage before delivery.</label>}
+          {!paymentOnly&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={offlineConsent} onChange={e=>setOfflineConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/>Allow encrypted storage of booking and contact details on this device if offline (routine requests only; symptoms and address are not queued). After delivery, a private status-only Booking ID is saved on this device until you dismiss the receipt. Your request will be sent when internet returns. Use a private device; do not clear storage before delivery.</label>}
           {cloudAvailable&&!paymentOnly&&!online&&!surgeryId&&formData.urgency==='routine'&&['clinic appointment','routine checkup'].includes(service.toLowerCase())&&<label className="flex items-start gap-3 mb-4 text-sm text-gray-700"><input type="checkbox" checked={cloudConsent} disabled={busy} onChange={e=>setCloudConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0"/><span>Allow encrypted secondary storage if the main database reaches critical capacity. Only my routine booking and contact details may be queued in Cloudflare D1 or the clinic-only Google Drive folder; symptoms, address, medical history and payments are not included in the secondary copy. A queued request is not a confirmed appointment.</span></label>}
           {notice && <p role="status" className="my-4 rounded-lg bg-blue-50 p-4 text-blue-900">{notice}</p>}
           {/* Submit Button */}
@@ -431,8 +437,8 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
           <div className="rounded-xl bg-green-50 border border-green-200 p-4" role="status">
             <h3 className="text-xl font-bold text-green-800">{paymentSubmitted?'Payment reference submitted':payment?'Booking saved — continue to payment':'Appointment request received'}</h3>
             <p className="mt-2 text-sm text-gray-800">Queue #{booking.queueNumber} · Appointment not yet confirmed</p>
-            <p className="mt-1 text-sm break-all">Booking reference: <strong>{booking.id}</strong></p>
-            {booking.trackingCode&&<div className="mt-4 space-y-2 rounded-lg border bg-white p-3"><p className="font-semibold">Private appointment tracking code</p><p className="text-xs">Keep this code and booking reference private. It is valid for 90 days. Do not send it on WhatsApp or share publicly.</p><p className="break-all font-mono text-sm select-all">{booking.trackingCode}</p><a className="font-semibold underline text-teal-800" href="/patient-portal">Check appointment status</a></div>}
+            {booking.bookingId?<BookingIdReceipt bookingId={booking.bookingId}/>:<p className="mt-1 text-sm break-all">Booking reference: <strong>{booking.id}</strong></p>}
+            {!booking.bookingId&&booking.trackingCode&&<div className="mt-4 space-y-2 rounded-lg border bg-white p-3"><p className="font-semibold">Private appointment tracking code</p><p className="text-xs">Keep this code and booking reference private. It is valid for 90 days. Do not send it on WhatsApp or share publicly.</p><p className="break-all font-mono text-sm select-all">{booking.trackingCode}</p><a className="font-semibold underline text-teal-800" href="/patient-portal">Check appointment status</a></div>}
             {paymentSubmitted&&<p className="mt-3 text-sm">Your reference is awaiting admin verification. Do not pay again.</p>}
           </div>
           {payment&&<div className="rounded-xl border border-gray-200 p-4 space-y-3">

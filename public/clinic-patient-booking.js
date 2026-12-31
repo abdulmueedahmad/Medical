@@ -1,4 +1,4 @@
-/* Public offline booking queue. Only ciphertext and public keys are persisted. */
+/* Public offline booking queue. Requests are encrypted; delivered receipts contain a status-only Booking ID until dismissed. */
 (function(g){
  const DB='clinic-patient-booking-v1', STORE='queue', TAG='clinic-patient-booking';
  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -50,7 +50,7 @@
    const row=await get('booking');if(!row||row.state!=='pending')return;
    const response=await fetch('/api/clinic/offline-book',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify(row.envelope)});
    const data=await response.json();
-   if(response.ok&&typeof data.id==='string'&&Number.isInteger(data.queueNumber)){await replace(row.id,{id:row.id,state:'received',receipt:{id:data.id,queueNumber:data.queueNumber,dateNeedsConfirmation:!!data.dateNeedsConfirmation}});return}
+   if(response.ok&&typeof data.id==='string'&&Number.isInteger(data.queueNumber)){await replace(row.id,{id:row.id,state:'received',receipt:{id:data.id,queueNumber:data.queueNumber,dateNeedsConfirmation:!!data.dateNeedsConfirmation,...(/^BS1-[A-Za-z0-9_-]{43}$/.test(data.bookingId||'')?{bookingId:data.bookingId}:{})}});return}
    if(response.status===429||response.status>=500)throw Error('Clinic temporarily unavailable');
    await replace(row.id,{...row,state:'attention',error:response.status===409?'Request needs clinic review. Contact the clinic before making another booking.':'Request could not be accepted. Contact the clinic before trying again.'});
   })().finally(()=>{working=null});
@@ -69,7 +69,7 @@
   const node=document.getElementById('offline-booking-status');if(!node)return;
   const form=document.getElementById('offline-booking-form'),dismissBtn=document.getElementById('offline-booking-dismiss');
   try{const state=await status();if(form)form.hidden=!!state;if(dismissBtn)dismissBtn.hidden=!state||state.state==='pending';
-   node.textContent=!state?'No pending request.':state.state==='pending'?'Saved securely on this device. NOT received by the clinic yet. Reconnect to send.':state.state==='received'?'Received by clinic. Queue #'+state.receipt.queueNumber+'. Reference: '+state.receipt.id+'. Await clinic confirmation.'+(state.receipt.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):state.error;
+   node.textContent=!state?'No pending request.':state.state==='pending'?'Saved securely on this device. NOT received by the clinic yet. Reconnect to send.':state.state==='received'?'Received by clinic. Queue #'+state.receipt.queueNumber+'. '+(state.receipt.bookingId?'Booking ID: '+state.receipt.bookingId:'Reference: '+state.receipt.id)+'. Await clinic confirmation. Keep your ID private; copy it into the patient portal.'+(state.receipt.dateNeedsConfirmation?' Your preferred date or time needs confirmation; the clinic will arrange a valid time.':''):state.error;
   }catch{node.textContent='Offline storage unavailable. Call the clinic.';if(form)form.hidden=true;}
  }
  async function setup(){
