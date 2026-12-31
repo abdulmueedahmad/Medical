@@ -25,7 +25,7 @@ export async function runAppointmentReminders({db,env=process.env,fetcher=fetch,
  const day=clinicToday(at),batch=Math.min(20,Math.max(0,Math.floor(limit))),stats={status:'checked',attempted:0,accepted:0,failed:0,unconfirmed:0,skipped:0};
  // Stable daily counter prevents multiple Cron invocations exceeding the daily cap.
  const counterId='clinic-reminder-day:'+day,deadline=Date.now()+30000;
- const rows=await db.list('appointments',{status:'approved',scheduledDate:day,reminderOptIn:true},250);
+ const rows=await db.list('appointments',{status:'approved',scheduledDate:day},250);
  for(const listed of rows){
   if(stats.attempted>=batch||Date.now()>=deadline)break;
   const claim=await db.queueTransaction(async tx=>{
