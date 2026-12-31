@@ -12,13 +12,15 @@ export default function ClinicNewYearGreeting(){
    try{dismissed=window.localStorage.getItem(NEW_YEAR_DISMISS_KEY)||dismissed}catch{/* browser privacy settings may block local storage */}
    setYear(visibleNewYearGreeting(new Date(),dismissed));
   };
-  refresh();
-  const interval=window.setInterval(refresh,60000);
+  // Align checks with the minute boundary so the greeting expires at midnight.
+  let timer:number;
+  const tick=()=>{refresh();timer=window.setTimeout(tick,60000-Date.now()%60000);};
+  tick();
   document.addEventListener('visibilitychange',refresh);
   window.addEventListener('pageshow',refresh);
   window.addEventListener('storage',refresh);
   return ()=>{
-   window.clearInterval(interval);
+   window.clearTimeout(timer);
    document.removeEventListener('visibilitychange',refresh);
    window.removeEventListener('pageshow',refresh);
    window.removeEventListener('storage',refresh);
