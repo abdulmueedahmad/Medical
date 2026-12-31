@@ -33,18 +33,18 @@ const ServiceSelection = () => {
     {
       id: 'video-consultation',
       title: 'Video Consultation',
-      description: 'Secure online consultation with doctors',
+      description: 'Consultation with Dr Sharif by prior arrangement',
       icon: VideoCameraIcon,
       price: 'PKR 2,000',
       duration: '15-30 min',
       features: [
-        'HD video call with certified doctors',
-        'Secure and encrypted connection',
-        'Digital prescription provided',
-        'Medical records access',
-        'Follow-up consultation included'
+        'Video consultation with Dr Sharif by arrangement',
+        'Clinic confirms how to connect',
+        'Doctor provides treatment advice when appropriate',
+        'Doctor-approved follow-up information',
+        'Follow-up as advised by the doctor'
       ],
-      availability: 'Available 24/7',
+      availability: 'By prior arrangement',
       color: 'green'
     },
     {
@@ -55,11 +55,11 @@ const ServiceSelection = () => {
       price: 'PKR 2,000',
       duration: '30-45 min',
       features: [
-        'State-of-the-art medical equipment',
-        'Comprehensive health screening',
-        'Laboratory tests available on-site',
+        'In-person ENT assessment',
+        'Review of ENT symptoms',
+        'Testing referrals when clinically appropriate',
         'Specialist consultations',
-        'Immediate treatment if required'
+        'Treatment plan after assessment'
       ],
       availability: 'Mon–Fri: 4–8 PM; Sat: 4–6 PM',
       color: 'purple'
@@ -179,4 +179,3 @@ const ServiceSelection = () => {
 };
 
 export default ServiceSelection;
-

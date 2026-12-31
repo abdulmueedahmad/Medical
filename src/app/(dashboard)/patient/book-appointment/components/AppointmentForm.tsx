@@ -34,7 +34,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
   const [payment, setPayment] = useState<{id:string;token:string;method:'jazzcash'|'easypaisa';accountName:string;accountNumber:string;amount:number;test:boolean}|null>(null);
   const [reference,setReference] = useState('');
   const [paymentSubmitted,setPaymentSubmitted] = useState(false);
-  const [booking,setBooking] = useState<{id:string;queueNumber:number}|null>(null);
+  const [booking,setBooking] = useState<{id:string;queueNumber:number;trackingCode?:string}|null>(null);
   const [submittedReference,setSubmittedReference] = useState('');
   useEffect(()=>{if(booking){document.getElementById('appointment-result')?.scrollIntoView({block:'start'});document.getElementById('appointment-result')?.focus({preventScroll:true});}},[booking,paymentSubmitted]);
   useEffect(()=>{
@@ -66,7 +66,20 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
     urgency: 'routine'
   });
 
-  const timeSlots = clinicTimeSlots(formData.preferredDate,new Date());
+  const [availability,setAvailability]=useState<{date:string;slots:string[]}|null>(null);
+  const [checkingSlots,setCheckingSlots]=useState(false);
+  useEffect(()=>{
+    const date=formData.preferredDate;if(!date){setAvailability(null);setCheckingSlots(false);return;}
+    const controller=new AbortController();setAvailability(null);setCheckingSlots(true);
+    fetch('/api/clinic/appointment-availability?date='+encodeURIComponent(date),{cache:'no-store',signal:controller.signal})
+      .then(r=>r.ok?r.json():null).then(d=>{
+        if(controller.signal.aborted||d?.date!==date||!Array.isArray(d.slots))return;
+        setAvailability({date,slots:d.slots});
+        setFormData(p=>p.preferredDate===date&&p.preferredTime&&!d.slots.includes(p.preferredTime)?{...p,preferredTime:''}:p);
+      }).catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setCheckingSlots(false)});
+    return()=>controller.abort();
+  },[formData.preferredDate]);
+  const timeSlots=clinicTimeSlots(formData.preferredDate,new Date()).filter(t=>!availability||availability.date!==formData.preferredDate||availability.slots.includes(t));
 
   // const doctors = [
   //   { id: 'dr-ahmed', name: 'Dr. Ahmed Hassan', specialty: 'General Medicine' },
@@ -110,7 +123,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
       const data = await response.json(); if(!response.ok) throw new Error(data.error || 'Unable to save request');
       if(resilient&&response.status===202&&data.state==='queued_not_confirmed'&&/^[a-f0-9]{64}$/.test(data.requestId)){setCloudReceipt(data.requestId);setFormData(prev=>Object.fromEntries(Object.entries(prev).map(([k,v])=>[k,k==='urgency'?v:''])) as typeof prev);setConsent(false);setCloudConsent(false);setNotice('');return;}
       if(!data.id||!Number.isSafeInteger(data.queueNumber))throw Error('The clinic could not verify a booking receipt. Contact the clinic before retrying.');
-      setBooking({id:data.id,queueNumber:data.queueNumber});
+      setBooking({id:data.id,queueNumber:data.queueNumber,trackingCode:typeof data.trackingCode==='string'?data.trackingCode:undefined});
       if(data.payment){setPayment({id:data.id,...data.payment});setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Complete the payment steps below. Your appointment is not yet confirmed.');}
       else setNotice('Request saved. Queue #'+data.queueNumber+'. Reference: '+data.id+'. Pending admin approval; please wait for the clinic to confirm your time.');
       setWa('https://wa.me/923072027492?text='+encodeURIComponent('Appointment queue #'+data.queueNumber+'. Reference: '+data.id+'. Please confirm my appointment.'));
@@ -147,6 +160,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
           <p><a href="tel:+923356372826" className="underline">Call clinic</a> if you need assistance. Do not clear browser storage while pending.</p>
         </section>}
         {cloudReceipt&&<section role="status" className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-5 space-y-3"><h3 className="text-xl font-bold">Appointment request securely queued</h3><p>The main database is at capacity or temporarily read-only. Your routine request was stored encrypted in clinic secondary storage. It has no queue number or confirmed time yet. The clinic will import it when the main database is available.</p><p className="break-all">Keep this reference: <strong>{cloudReceipt}</strong></p><p>Do not book again or transfer a payment for this request. Call the clinic if the appointment is urgent or the preferred time is near.</p><a className="underline" href="tel:+923356372826">Call clinic</a></section>}
+        <p className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">This clinic does not provide emergency services. For a medical emergency, call <a className="underline font-semibold" href="tel:1122">Rescue 1122</a> or visit a hospital emergency department.</p>
         {!booking&&!offlineState&&!cloudReceipt&&<form id="appointment-form" onSubmit={handleSubmit} className="bg-white rounded-2xl shadow-xl p-4 sm:p-8 border border-gray-100">
           {/* Personal Information */}
           <div className="mb-8">
@@ -285,6 +299,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
                   onChange={handleInputChange}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
                   min={clinicToday()}
+                  max={new Date(Date.parse(clinicToday())+90*86400000).toISOString().slice(0,10)}
                   required
                 />
               </div>
@@ -296,11 +311,11 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
                   name="preferredTime"
                   value={formData.preferredTime}
                   onChange={handleInputChange}
-                  disabled={timeSlots.length===0}
+                  disabled={timeSlots.length===0||checkingSlots}
                   className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
                   required
                 >
-                  <option value="">{clinicDay(formData.preferredDate)===0?'Sunday — Clinic closed':!formData.preferredDate?'Select date first':timeSlots.length===0?'No remaining slots — choose another date':'Select time slot'}</option>
+                  <option value="">{clinicDay(formData.preferredDate)===0?'Sunday — Clinic closed':!formData.preferredDate?'Select date first':timeSlots.length===0?'No remaining slots — choose another date':checkingSlots?'Checking availability…':'Select preferred time'}</option>
                   {timeSlots.map((time) => (
                     <option key={time} value={time}>{time}</option>
                   ))}
@@ -345,8 +360,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {[
                     { value: 'routine', label: 'Routine', color: 'green', desc: 'Regular check-up' },
-                    { value: 'urgent', label: 'Urgent', color: 'yellow', desc: 'Within 24 hours' },
-                    { value: 'emergency', label: 'Emergency', color: 'red', desc: 'Immediate attention' }
+                    { value: 'urgent', label: 'Time-sensitive', color: 'yellow', desc: 'Subject to clinic confirmation' }
                   ].filter(urgency=>!paymentOnly||urgency.value==='routine').map((urgency) => (
                     <label key={urgency.value} className="cursor-pointer">
                       <input
@@ -418,6 +432,7 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
             <h3 className="text-xl font-bold text-green-800">{paymentSubmitted?'Payment reference submitted':payment?'Booking saved — continue to payment':'Appointment request received'}</h3>
             <p className="mt-2 text-sm text-gray-800">Queue #{booking.queueNumber} · Appointment not yet confirmed</p>
             <p className="mt-1 text-sm break-all">Booking reference: <strong>{booking.id}</strong></p>
+            {booking.trackingCode&&<div className="mt-4 space-y-2 rounded-lg border bg-white p-3"><p className="font-semibold">Private appointment tracking code</p><p className="text-xs">Keep this code and booking reference private. It is valid for 90 days. Do not send it on WhatsApp or share publicly.</p><p className="break-all font-mono text-sm select-all">{booking.trackingCode}</p><a className="font-semibold underline text-teal-800" href="/patient-portal">Check appointment status</a></div>}
             {paymentSubmitted&&<p className="mt-3 text-sm">Your reference is awaiting admin verification. Do not pay again.</p>}
           </div>
           {payment&&<div className="rounded-xl border border-gray-200 p-4 space-y-3">
@@ -441,4 +456,3 @@ const AppointmentForm = ({paymentOnly=false}:{paymentOnly?:boolean}) => {
 };
 
 export default AppointmentForm;
-

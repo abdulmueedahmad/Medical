@@ -1,6 +1,6 @@
 import {clinicMethods} from './clinic-observability.mjs';
 import {ClinicBodyError,requestMediaType,readClinicBody} from './clinic-http.mjs';
-import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
+import {isClinicAppointmentTime,isFutureClinicAppointmentTime,clinicTimeSlots,timeMinutes,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
 import {maintenanceCutoff,maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
 import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck,previewSecondaryCleanup} from './clinic-overflow-providers.mjs';
@@ -30,6 +30,12 @@ const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Karachi',year:'n
 const date=(v,required=false)=>{v=text(v,10,required);if(v&&(!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v))fail(400,'Invalid date');return v};
 function encryptionKeyValue(env=process.env){return env.CLINIC_ENCRYPTION_KEY_V2??env.CLINIC_ENCRYPTION_KEY??''}
 function key(){const s=encryptionKeyValue();if(!/^[0-9a-f]{64}$/i.test(s))fail(503,'Clinic security configuration missing');return Buffer.from(s,'hex')}
+// A booking-tracking capability is domain-separated from payment and staff tokens.
+const trackingCode=id=>createHmac('sha256',key()).update('clinic-patient-booking-status-v1:'+id).digest('hex');
+const validCode=(code,expected)=>typeof code==='string'&&/^[a-f0-9]{64}$/.test(code)&&timingSafeEqual(Buffer.from(code,'hex'),Buffer.from(expected,'hex'));
+const trackerLifetime=90*86400000;
+const portalReleaseAction='patient_portal_release_v1';
+const portalLifetime=7*86400000;
 function seal(obj,secret=key()){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',secret,iv);const b=Buffer.concat([c.update(JSON.stringify(obj)),c.final()]);return [iv,c.getAuthTag(),b].map(x=>x.toString('base64')).join('.')}
 function unseal(s){const [iv,tag,data]=s.split('.').map(x=>Buffer.from(x,'base64'));const d=createDecipheriv('aes-256-gcm',key(),iv);d.setAuthTag(tag);return JSON.parse(Buffer.concat([d.update(data),d.final()]).toString())}
 
@@ -299,6 +305,100 @@ export async function handle(req,action){try{
  // Malformed or oversized inputs must not open the database connection.
  let b=method==='GET'?{}:await body(req);const db=await store();
  let offlineToken='',offlineFingerprint='';
+ if(action==='appointment-availability'&&method==='GET'){
+  const day=date(new URL(req.url).searchParams.get('date'),true);
+  const diff=Date.parse(day)-Date.parse(today());
+  if(diff<0||diff>90*86400000)fail(400,'Choose a date within the next 90 days');
+  const times=clinicTimeSlots(day,new Date());
+  const rows=times.length?await db.list('appointments',{status:'approved',scheduledDate:day},250):[];
+  const taken=new Set(rows.map(r=>timeMinutes(r.scheduledTime)));
+  return reply({date:day,slots:times.filter(t=>!taken.has(timeMinutes(t))),subjectToConfirmation:true});
+ }
+ if(action==='appointment-status'&&method==='POST'){
+  await rate(db,req,'appointment-status',15,900);
+  const appointmentId=text(b.id,80,true);
+  if(!validCode(b.code,trackingCode(appointmentId)))fail(403,'Invalid or expired access code. Contact the clinic.');
+  const row=await db.get('appointments',appointmentId);
+  if(!row||!Number.isFinite(Date.parse(row.createdAt))||Date.now()-Date.parse(row.createdAt)>trackerLifetime)fail(403,'Invalid or expired access code. Contact the clinic.');
+  // Explicit allowlist: no clinical, contact, identity, transaction or provider details.
+  return reply({queueNumber:row.queueNumber,status:row.status,requestedDate:row.preferredDate||'',requestedTime:row.preferredTime||'',confirmedDate:row.status==='approved'||row.status==='completed'?row.scheduledDate||'':'',confirmedTime:row.status==='approved'||row.status==='completed'?row.scheduledTime||'':'',paymentStatus:row.paymentStatus||'pay_at_clinic',changeRequest:row.patientChangeRequest?{type:row.patientChangeRequest.type,date:row.patientChangeRequest.date,time:row.patientChangeRequest.time,state:row.patientChangeRequest.state}:null});
+ }
+ if(action==='appointment-change-request'&&method==='POST'){
+  await rate(db,req,'appointment-change-request',5,900);
+  const appointmentId=text(b.id,80,true);
+  if(!validCode(b.code,trackingCode(appointmentId)))fail(403,'Invalid or expired access code. Contact the clinic.');
+  if(b.confirm!==true||!['cancel','reschedule'].includes(b.type))fail(400,'Confirm the requested change');
+  const requestedDate=b.type==='reschedule'?date(b.date,true):'',requestedTime=b.type==='reschedule'?text(b.time,40,true):'';
+  if(b.type==='reschedule'&&(!isFutureClinicAppointmentTime(requestedDate,requestedTime)||Date.parse(requestedDate)-Date.parse(today())>90*86400000))fail(400,'Choose a future clinic appointment time within 90 days.');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row||!Number.isFinite(Date.parse(row.createdAt))||Date.now()-Date.parse(row.createdAt)>trackerLifetime)fail(403,'Invalid or expired access code. Contact the clinic.');
+   if(row.archivedAt||!['pending','approved'].includes(row.status))fail(409,'Appointment is closed. Contact the clinic.');
+   if(row.patientChangeRequest?.state==='pending')fail(409,'A change request is already awaiting clinic review.');
+   const requestedAt=now();
+   await tx.update('appointments',appointmentId,{patientChangeRequest:{type:b.type,date:requestedDate,time:requestedTime,state:'pending',requestedAt},updatedAt:requestedAt},{status:row.status});
+   await audit(tx,'patient','appointment_change_requested',appointmentId);
+  });
+  return reply({ok:true,state:'pending'},202);
+ }
+ if(action==='appointment-change-review'&&method==='POST'){
+  const session=await staff(req,db,['admin','doctor']);
+  const appointmentId=text(b.id,80,true);
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row||row.patientChangeRequest?.state!=='pending'||b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Request changed; refresh first');
+   await tx.update('appointments',appointmentId,{patientChangeRequest:{...row.patientChangeRequest,state:'reviewed'},updatedAt:now()},{status:row.status});
+   await audit(tx,session.role,'appointment_change_reviewed',appointmentId);
+  });return reply({ok:true});
+ }
+ if(action==='patient-portal-release'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  await rate(db,req,'patient-portal-release',10,900,session.id);
+  const stored=db.staffPassword?await db.staffPassword('doctor'):(!process.env.VERCEL&&!process.env.DATABASE_URL?process.env.CLINIC_DOCTOR_PASSWORD_HASH:null);
+  if(!passwordOK(b.password,stored))fail(403,'Current doctor password required');
+  const patientId=text(b.patientId,80,true);
+  if(b.confirm!=='IDENTITY_VERIFIED_AND_CONTENT_APPROVED')fail(400,'Doctor must verify identity and approve the exact information');
+  const summary=text(b.summary,3000,true),medicines=text(b.medicines,2000),followUp=text(b.followUp,1000);
+  const code=randomBytes(32).toString('hex'),releaseId=hash(code),issuedAt=now(),expiresAt=new Date(Date.now()+portalLifetime).toISOString();
+  await db.queueTransaction(async tx=>{
+   const patient=await tx.get('patients',patientId);
+   if(!patient||patient.archivedAt)fail(404,'Active patient not found');
+   await tx.insert('audit',{id:releaseId,action:portalReleaseAction,role:'doctor',target:patientId,createdAt:issuedAt,expiresAt,state:'active',releasedDetails:seal({summary,medicines,followUp})});
+   await audit(tx,'doctor','patient_portal_release_created',releaseId);
+  });
+  return reply({code,expiresAt},201);
+ }
+ if(action==='patient-portal-releases'&&method==='GET'){
+  await staff(req,db,['doctor']);
+  const patientId=text(new URL(req.url).searchParams.get('patientId'),80,true);
+  const rows=await db.list('audit',{action:portalReleaseAction,target:patientId},100);
+  return reply({items:rows.map(r=>({id:r.id,createdAt:r.createdAt,expiresAt:r.expiresAt,state:r.state==='active'&&Date.parse(r.expiresAt)<=Date.now()?'expired':r.state}))});
+ }
+ if(action==='patient-portal-revoke'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  await rate(db,req,'patient-portal-revoke',10,900,session.id);
+  const stored=db.staffPassword?await db.staffPassword('doctor'):(!process.env.VERCEL&&!process.env.DATABASE_URL?process.env.CLINIC_DOCTOR_PASSWORD_HASH:null);
+  if(!passwordOK(b.password,stored))fail(403,'Current doctor password required');
+  const releaseId=text(b.id,64,true);if(!/^[a-f0-9]{64}$/.test(releaseId))fail(400,'Invalid identifier');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('audit',releaseId);if(!row||row.action!==portalReleaseAction)fail(404,'Release not found');
+   if(row.state!=='active')return;
+   await tx.update('audit',releaseId,{state:'revoked',releasedDetails:'',revokedAt:now()},{state:'active'});
+   await audit(tx,'doctor','patient_portal_release_revoked',releaseId);
+  });
+  return reply({ok:true});
+ }
+ if(action==='patient-portal-view'&&method==='POST'){
+  await rate(db,req,'patient-portal-view',15,900);
+  if(typeof b.code!=='string'||!/^[a-f0-9]{64}$/.test(b.code))fail(403,'Invalid or expired access code. Contact the clinic.');
+  const row=await db.get('audit',hash(b.code));
+  if(!row||row.action!==portalReleaseAction||row.state!=='active'||!(Date.parse(row.expiresAt)>Date.now())||!row.releasedDetails)fail(403,'Invalid or expired access code. Contact the clinic.');
+  const patient=await db.get('patients',row.target);
+  if(!patient||patient.archivedAt)fail(403,'Invalid or expired access code. Contact the clinic.');
+  const {summary,medicines,followUp}=unseal(row.releasedDetails);
+  await audit(db,'patient','patient_portal_release_viewed',row.id);
+  return reply({summary,medicines,followUp,expiresAt:row.expiresAt});
+ }
  if(action==='storage-overflow-public-status'&&method==='GET'){
   const policy=await readOverflowPolicy(db);return reply({available:policy.enabled===true&&await clinicLiveIntakeReady(db)});
  }
@@ -322,7 +422,7 @@ export async function handle(req,action){try{
     const raw=env.CLINIC_DATABASE_CAPACITY_BYTES||'',capacity=/^[1-9][0-9]{0,14}$/.test(raw)?Number(raw):0;
     return capacity>0&&Number.isSafeInteger(capacity)&&!!db.storageCapacityBytes&&await db.storageCapacityBytes()/capacity>=.95;
    },createDrive:()=>driveOverflowProvider(policy.connection,env,fetch,'pending'),notify:r=>notifyResilientBooking(db,r)});
-   return reply(result.data,result.statusCode);
+   return reply({...result.data,...(result.statusCode!==202&&result.data.id?{trackingCode:trackingCode(result.data.id)}:{})},result.statusCode);
   }catch(e){if(e instanceof HttpError)throw e;if(e?.code==='OVERFLOW_CONFLICT')fail(409,'Request identifier conflict. Contact clinic.');if([400,409,429,503].includes(e?.status))fail(e.status,e.message);throw e}
  }
  if(action==='offline-booking-key'&&method==='GET'){
@@ -771,7 +871,7 @@ export async function handle(req,action){try{
   return reply(checkout);
  }
  if(action==='payment-config'&&method==='GET'){const methods=[];if(!await clinicLiveIntakeReady(db)||!await paymentCollectionAllowed(db))return reply({available:false,methods,amount:routineFee,test:false});for(const method of paymentMethods){const config=paymentConfig(method);if(config&&/^[0-9a-f]{64}$/i.test(encryptionKeyValue())&&(config.test||await db.staffPassword?.('doctor')))methods.push(method)}return reply({available:methods.length>0,methods,amount:routineFee,test:process.env.VERCEL_ENV==='preview'})}
- if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');if(!offlineToken)await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');const originalDate=date(b.preferredDate);const expired=Boolean(originalDate&&originalDate<today());if(expired&&!offlineToken)fail(400,'Preferred date cannot be in the past');const requestedTime=text(b.preferredTime,40);const invalidPreference=Boolean(originalDate||requestedTime)&&(!originalDate||!requestedTime||!isFutureClinicAppointmentTime(originalDate,requestedTime));if(invalidPreference&&!offlineToken)fail(400,'Choose a future checkup time during clinic hours. '+CLINIC_HOURS_TEXT);const needsConfirmation=expired||invalidPreference;const preferredDate=needsConfirmation?'':originalDate;if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:offlineToken?offlineToken.slice(0,8)+'-'+offlineToken.slice(8,12)+'-4'+offlineToken.slice(13,16)+'-8'+offlineToken.slice(17,20)+'-'+offlineToken.slice(20,32):id(),...(offlineToken?{bookingSource:'offline',offlineFingerprint,...(needsConfirmation?{offlineOriginalDate:originalDate,offlineScheduleNeedsConfirmation:true}:{})}:{}),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:needsConfirmation?'':requestedTime,service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};let replay=null;try{await db.queueTransaction(async tx=>{if(offlineToken){const existing=await tx.get('appointments',record.id);if(existing){if(existing.offlineFingerprint!==offlineFingerprint)fail(409,'Offline request identifier conflict');replay=existing;return;}}if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}if(replay)return reply({id:replay.id,queueNumber:replay.queueNumber,status:'received',dateNeedsConfirmation:!!(replay.offlineOriginalDate||replay.offlineScheduleNeedsConfirmation)});try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(offlineToken?{dateNeedsConfirmation:needsConfirmation}:{}),...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
+ if(action==='book'&&method==='POST'){if(!await clinicLiveIntakeReady(db))fail(503,'Online booking is not open yet. Please contact the clinic.');if(!offlineToken)await rate(db,req,'book',10,900);if(b.consent!==true)fail(400,'Consent required');if(b.urgency==='emergency')fail(400,'The clinic is not an emergency facility. Call Rescue 1122 or seek emergency hospital care.');const originalDate=date(b.preferredDate);const expired=Boolean(originalDate&&originalDate<today());if(expired&&!offlineToken)fail(400,'Preferred date cannot be in the past');const requestedTime=text(b.preferredTime,40);const invalidPreference=Boolean(originalDate||requestedTime)&&(!originalDate||!requestedTime||!isFutureClinicAppointmentTime(originalDate,requestedTime));if(invalidPreference&&!offlineToken)fail(400,'Choose a future checkup time during clinic hours. '+CLINIC_HOURS_TEXT);const needsConfirmation=expired||invalidPreference;const preferredDate=needsConfirmation?'':originalDate;if(b.paymentMethod!==undefined&&!paymentMethods.includes(b.paymentMethod))fail(400,'Invalid payment method');const online=paymentMethods.includes(b.paymentMethod);const config=online?paymentConfig(b.paymentMethod):null;if(online&&(!await paymentCollectionAllowed(db)||!config||(!config.test&&!await db.staffPassword?.('doctor'))))fail(503,'Online payment is unavailable. Contact the clinic.');if(online&&(b.urgency!=='routine'||!['clinic appointment','routine checkup'].includes(String(b.service||'').trim().toLowerCase())))fail(400,'Online payment is available only for routine clinic checkups');const surgery=b.surgeryId?findSurgery(b.surgeryId):findSurgery(b.service);if(b.surgeryId&&!surgery)fail(400,'Invalid surgery');if(surgery&&online)fail(400,'Surgical consultation requests do not accept routine checkup payments');const record={id:offlineToken?offlineToken.slice(0,8)+'-'+offlineToken.slice(8,12)+'-4'+offlineToken.slice(13,16)+'-8'+offlineToken.slice(17,20)+'-'+offlineToken.slice(20,32):id(),...(offlineToken?{bookingSource:'offline',offlineFingerprint,...(needsConfirmation?{offlineOriginalDate:originalDate,offlineScheduleNeedsConfirmation:true}:{})}:{}),...(surgery?{appointmentType:'surgery',surgeryId:surgery.id,estimatedMinPrice:surgery.minPrice,estimatedMaxPrice:surgery.maxPrice}:{}),firstName:text(b.firstName,80,true),lastName:text(b.lastName,80,true),phone:phone(b.phone),email:email(b.email),preferredDate,preferredTime:needsConfirmation?'':requestedTime,service:surgery?surgery.name:(text(b.service,160)||'Clinic appointment'),status:'pending',...(online?{paymentMethod:b.paymentMethod,paymentStatus:'awaiting_transfer',paymentAmount:routineFee,paymentTest:config.test,paymentAccountLast4:config.accountNumber.slice(-4)}:{}),patientId:'',createdAt:now(),clinical:seal({address:text(b.address,250),city:text(b.city,100),symptoms:text(b.symptoms,3000),urgency:text(b.urgency,50)})};let replay=null;try{await db.queueTransaction(async tx=>{if(offlineToken){const existing=await tx.get('appointments',record.id);if(existing){if(existing.offlineFingerprint!==offlineFingerprint)fail(409,'Offline request identifier conflict');replay=existing;return;}}if(online&&!await paymentCollectionAllowed(tx))fail(503,'Online payment is paused; choose pay at clinic');record.queueNumber=await tx.nextQueue();record.dayKey=record.phone+'|'+today();record.activeKey=null;await tx.insert('appointments',record)})}catch(e){if(duplicate(e))fail(409,'An appointment has already been requested using this phone number today. You can book again on the next day, or contact the clinic to change the existing appointment.');throw e}if(replay)return reply({id:replay.id,queueNumber:replay.queueNumber,status:'received',dateNeedsConfirmation:!!(replay.offlineOriginalDate||replay.offlineScheduleNeedsConfirmation)});try{const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,surgery?'surgery_booking':'booking'),notifyStaffBookingEmail(db,record)]);await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts})}catch{console.error('Clinic notification status unavailable')}return reply({id:record.id,queueNumber:record.queueNumber,status:'pending',...(!offlineToken?{trackingCode:trackingCode(record.id)}:{}),...(offlineToken?{dateNeedsConfirmation:needsConfirmation}:{}),...(online?{payment:{...config,token:paymentToken(record.id)}}:{})},201)}
  if(action==='payment-submit'&&method==='POST'){
   await rate(db,req,'payment-submit',10,900);
   const appointmentId=text(b.id,80,true);
@@ -867,7 +967,7 @@ export async function handle(req,action){try{
    if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');
    if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');
    const changedAt=now(),status=decision==='postponed'?'approved':decision;
-   let changes={status,appointmentDecision:decision,updatedAt:changedAt};
+   let changes={status,appointmentDecision:decision,updatedAt:changedAt,...(row.patientChangeRequest?.state==='pending'?{patientChangeRequest:{...row.patientChangeRequest,state:'reviewed'}}:{})};
    if(status==='approved'){
     if(decision==='approved'&&row.status==='pending'){
      const [first]=await tx.list('appointments',{status:'pending'},1);
@@ -1026,5 +1126,3 @@ export async function handle(req,action){try{
  if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerClinicWithAI(text(b.message,1000,true),b.consent===true))}
  fail(404,'Unknown endpoint');
  }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status,e.status===429?{'Retry-After':'60'}:{});console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}
-
-

@@ -69,11 +69,11 @@ const Appointment = () => {
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">Emergency Care</h4>
-                    <p className="text-sm text-red-600 font-medium">24/7 Available</p>
+                    <p className="text-sm text-red-600 font-medium">Call Rescue 1122</p>
                   </div>
                 </div>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Immediate medical attention for urgent health conditions. Our emergency team is ready to provide rapid response and critical care when you need it most.
+                  The clinic is not an emergency facility. In an emergency, call Rescue 1122 or visit the nearest emergency department; do not wait for an appointment.
                 </p>
               </div>
 

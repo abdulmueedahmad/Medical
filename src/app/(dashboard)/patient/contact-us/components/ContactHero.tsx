@@ -15,7 +15,7 @@ const ContactHero = () => {
       icon: PhoneIcon,
       title: "Contact Us",
       info: "0335 6372826",
-      description: "24/7 Emergency Line",
+      description: "Clinic enquiries",
       color: "blue",
       action: "https://wa.me/923356372826",
       isExternal: true
@@ -71,7 +71,7 @@ const ContactHero = () => {
           
           <p className="text-xl text-blue-100 max-w-3xl mx-auto mb-8">
             We're here to provide you with exceptional healthcare services. 
-            Reach out to us anytime for medical consultations, emergency care, 
+            Contact the clinic for routine consultations, 
             or general inquiries about our ENT healthcare services.
           </p>
           
@@ -125,7 +125,7 @@ const ContactHero = () => {
           <div className="inline-flex items-center space-x-3 bg-red-500/20 border border-red-400/30 rounded-full px-6 py-3 backdrop-blur-sm">
             <div className="w-3 h-3 bg-red-400 rounded-full animate-pulse"></div>
             <span className="text-white font-medium">
-              For medical emergencies, Contact Us immediately at 0335 6372826
+              For medical emergencies, call Rescue 1122 or visit the nearest emergency department.
             </span>
           </div>
         </div>
@@ -135,4 +135,3 @@ const ContactHero = () => {
 };
 
 export default ContactHero;
-

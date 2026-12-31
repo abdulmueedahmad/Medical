@@ -36,7 +36,7 @@ const OurStory = () => {
 
               <p>
                 What started as a small clinic with just three healthcare providers has grown into
-                Multan's leading ENT healthcare service, serving thousands of families across the city
+                ENT care for patients and families across Multan
                 and surrounding areas.
               </p>
             </div>
@@ -70,12 +70,10 @@ const OurStory = () => {
                 </div>
                 <div className="flex-1">
                   <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-                    <div className="text-sm text-blue-600 font-semibold mb-2">2013 - The Beginning</div>
-                    <h3 className="font-bold text-gray-900 mb-2">Foundation & First Steps</h3>
+                    <div className="text-sm text-blue-600 font-semibold mb-2">Our focus</div>
+                    <h3 className="font-bold text-gray-900 mb-2">Specialized ENT consultations</h3>
                     <p className="text-gray-600 text-sm">
-                      Started with a vision to make quality ENT care accessible for everyone. 
-                      Our first clinic began by offering specialized treatments and consultations for 
-                      patients struggling with ear, nose, and throat conditions.
+                      The clinic focuses on assessment and treatment for ear, nose and throat conditions.
                     </p>
                   </div>
                 </div>
@@ -88,11 +86,10 @@ const OurStory = () => {
                 </div>
                 <div className="flex-1">
                   <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-                    <div className="text-sm text-green-600 font-semibold mb-2">2017 - Expansion</div>
-                    <h3 className="font-bold text-gray-900 mb-2">Specialized Services Launch</h3>
+                    <div className="text-sm text-green-600 font-semibold mb-2">Treatment planning</div>
+                    <h3 className="font-bold text-gray-900 mb-2">Evaluation and follow-up</h3>
                     <p className="text-gray-600 text-sm">
-                      Introduced specialized ENT treatments, advanced diagnostic testing, and hearing assessments.
-Expanded services to include comprehensive care for ear, nose, and throat conditions under expert supervision.
+                      The doctor assesses your symptoms and discusses clinically appropriate testing, treatment or referrals.
                     </p>
                   </div>
                 </div>
@@ -105,11 +102,10 @@ Expanded services to include comprehensive care for ear, nose, and throat condit
                 </div>
                 <div className="flex-1">
                   <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-                    <div className="text-sm text-purple-600 font-semibold mb-2">2020 - Digital Innovation</div>
-                    <h3 className="font-bold text-gray-900 mb-2">Telemedicine Integration</h3>
+                    <div className="text-sm text-purple-600 font-semibold mb-2">Online access</div>
+                    <h3 className="font-bold text-gray-900 mb-2">Appointment requests</h3>
                     <p className="text-gray-600 text-sm">
-                      Launched online consultation services and digital health monitoring.
-                      Adapted quickly to provide safe healthcare during the pandemic.
+                      Request clinic appointments online. Video consultations are available only by prior arrangement.
                     </p>
                   </div>
                 </div>
@@ -122,10 +118,10 @@ Expanded services to include comprehensive care for ear, nose, and throat condit
                 </div>
                 <div className="flex-1">
                   <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-100">
-                    <div className="text-sm text-orange-600 font-semibold mb-2">2024 - Present</div>
-                    <h3 className="font-bold text-gray-900 mb-2">Leading Healthcare Provider</h3>
+                    <div className="text-sm text-orange-600 font-semibold mb-2">Clinic information</div>
+                    <h3 className="font-bold text-gray-900 mb-2">Dr Sharif ENT Clinic</h3>
                     <p className="text-gray-600 text-sm">
-                      The clinic reports that Dr. Sharif has 16 years of professional experience and has served more than 500,000 patients during his career.
+                      Consult Dr Sharif Shahid for ENT care during the published clinic hours.
                     </p>
                   </div>
                 </div>

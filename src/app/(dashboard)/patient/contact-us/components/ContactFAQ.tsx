@@ -22,7 +22,7 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What are your operating hours?",
-          answer: "We operate 24/7 for emergency services. Our regular consultation hours are Monday–Friday 4 PM to 8 PM, Saturday 4 PM to 6 PM. Sunday is closed for routine consultations. Emergency services are always available."
+          answer: "Clinic hours: Monday–Friday 4 PM to 8 PM, Saturday 4 PM to 6 PM. Sunday closed. We do not provide emergency care. Call Rescue 1122 in an emergency."
         },
         
         {
@@ -38,7 +38,7 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "How can I book an appointment?",
-          answer: "You can book appointments through our website, by calling 0335 6372826, or by visiting our center. Online booking is available 24/7 with instant confirmation."
+          answer: "You can book appointments through our website, by calling 0335 6372826, or by visiting our center. Online requests can be submitted anytime; staff confirm the appointment separately."
         },
         {
           question: "Can I cancel or reschedule my appointment?",
@@ -46,7 +46,7 @@ const ContactFAQ = () => {
         },
         {
           question: "Do you offer same-day appointments?",
-          answer: "Yes, we offer same-day appointments based on availability. For urgent medical needs, we prioritize immediate scheduling."
+          answer: "Same-day requests depend on availability and clinic confirmation. For emergencies seek immediate hospital care."
         }
       ]
     },
@@ -57,11 +57,11 @@ const ContactFAQ = () => {
       faqs: [
         {
           question: "What services do you provide?",
-          answer: "We offer comprehensive healthcare services, medical consultations, emergency care, health monitoring, medication management, and specialized ENT treatments. All services are provided by qualified medical professionals."
+          answer: "We offer comprehensive healthcare services, medical consultations and specialized ENT treatments. All services are provided by qualified medical professionals."
         },
         {
           question: "What are your consultation fees?",
-          answer: "Clinic visit consultations range from PKR 2000-2500 depending on the type of service. Video consultations start from PKR 2,000. Emergency services have separate pricing based on urgency and complexity."
+          answer: "Clinic visit consultations range from PKR 2000-2500 depending on the type of service. Video consultations are by arrangement; confirm the fee directly with the clinic."
         },
       ]
     },
@@ -76,7 +76,7 @@ const ContactFAQ = () => {
         },
         {
           question: "What should I do while waiting for emergency help?",
-          answer: "Stay calm, follow the instructions given by our emergency dispatcher, ensure the patient is in a safe position, and keep the airway clear. Do not move the patient unless absolutely necessary."
+          answer: "Call Rescue 1122 or seek emergency medical help and follow the emergency dispatcher’s instructions. Do not wait for the clinic."
         }
       ]
     }
@@ -191,4 +191,3 @@ const ContactFAQ = () => {
 };
 
 export default ContactFAQ;
-

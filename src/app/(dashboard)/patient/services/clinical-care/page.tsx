@@ -23,9 +23,9 @@ const ComprehensiveClinicalCarePage = () => {
     "Advanced Diagnostic Services", 
     "Specialized ENT Treatments",
     "Post-operative Follow-up Care",
-    "Chronic Disease Management",
-    "Preventive Health Screenings",
-    "Video Consultations",
+    "ENT follow-up",
+    "ENT preventive advices",
+    "Video consultations by arrangement",
     "Medical Care"
   ];
 
@@ -33,12 +33,12 @@ const ComprehensiveClinicalCarePage = () => {
     {
       title: "Expert Medical Consultations",
       description: "Comprehensive evaluations by experienced doctor",
-      qualifications: ["Board-Certified Doctors", "Specialized Training", "15+ Years Experience"]
+      qualifications: ["ENT consultations", "Individual assessment", "Treatment planning"]
     },
     {
       title: "Advanced Diagnostic Services",
-      description: "State-of-the-art testing and imaging facilities",
-      qualifications: ["Modern Equipment", "Certified Technicians", "Accurate Results"]
+      description: "Assessment and diagnostic referrals as clinically appropriate",
+      qualifications: ["Individual assessment", "Testing advice", "Referral if needed"]
     },
     {
       title: "Specialized Treatment Plans",
@@ -209,4 +209,3 @@ const ComprehensiveClinicalCarePage = () => {
 };
 
 export default ComprehensiveClinicalCarePage;
-
