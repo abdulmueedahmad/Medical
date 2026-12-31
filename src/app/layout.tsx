@@ -5,6 +5,7 @@ import Header from "@/components/shared/header";
 import Footer from "@/components/shared/footer";
 import ClinicChat from "@/components/ClinicChat";
 import ClinicInstall from "@/components/ClinicInstall";
+import ClinicNewYearGreeting from "@/components/ClinicNewYearGreeting";
 import Script from "next/script";
 
 const geistSans = Geist({
@@ -41,6 +42,7 @@ export default function RootLayout({
         {/* Third-party analytics disabled on the clinic site until a privacy-reviewed consent mechanism exists. */}
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:p-3 focus:text-teal-900">Skip to main content</a>
         <Header />
+        <ClinicNewYearGreeting />
         <ClinicInstall />
         <main id="main-content" className="min-h-screen">
           {children}
