@@ -30,7 +30,7 @@ test('private portal, appointment tracking and availability protect clinical dat
  const payload={firstName:'PRIVATE_NAME',lastName:'Synthetic',phone:'03005550123',preferredDate:day,preferredTime:slot,service:'Clinic appointment',urgency:'routine',consent:true,symptoms:'PRIVATE_SYMPTOM'};
  assert.equal((await request('book','POST',{...payload,urgency:'emergency'})).status,400);
  const booked=await request('book','POST',payload);assert.equal(booked.status,201);assert.match(booked.body.trackingCode,/^[a-f0-9]{64}$/);
- const reference=booked.body.id,code=booked.body.trackingCode;
+ const reference=booked.body.id,code=booked.body.trackingCode,bookingId=booked.body.bookingId;assert.match(bookingId,/^BK1-[A-Za-z0-9_-]{43}$/);
  await t.test('access requires valid private capability; response is minimal',async()=>{
   assert.equal((await request('appointment-status')).status,405);
   assert.equal((await request('appointment-status','POST',{id:reference,code:'0'.repeat(64)})).status,403);
@@ -38,16 +38,24 @@ test('private portal, appointment tracking and availability protect clinical dat
   const r=await request('appointment-status','POST',{id:reference,code});assert.equal(r.status,200);assert.equal(r.cache,'no-store');assert.equal(r.body.status,'pending');assert.equal(r.body.queueNumber,booked.body.queueNumber);
   assert.deepEqual(Object.keys(r.body).sort(),['queueNumber','status','requestedDate','requestedTime','confirmedDate','confirmedTime','paymentStatus','emailReminderAvailable','emailReminderOptIn','reminderState','videoVisit','videoJoinAvailable','videoJoinUrl','changeRequest'].sort());
   assert.ok(!JSON.stringify(r.body).includes('PRIVATE_'));
+  const single=await request('appointment-status','POST',{bookingId});assert.equal(single.status,200);assert.deepEqual(single.body,r.body);assert.equal(single.cache,'no-store');
+  assert.equal((await request('appointment-status','POST',{bookingId:reference})).status,403);
+  const altered=bookingId.slice(0,12)+(bookingId[12]==='A'?'B':'A')+bookingId.slice(13);
+  assert.equal((await request('appointment-status','POST',{bookingId:altered})).status,403);
+  assert.equal((await request('appointment-status','POST',{bookingId:'BS1-'+bookingId.slice(4)})).status,403);
+  assert.equal((await request('patient-portal-view','POST',{code:bookingId})).status,403);
+  assert.ok(!JSON.stringify(await db.get('appointments',reference)).includes(bookingId));
+
  });
  await t.test('availability excludes confirmed slots, never exposes records',async()=>{
   await db.update('appointments',reference,{status:'approved',scheduledDate:day,scheduledTime:slot});
   const r=await request('appointment-availability?date='+day);assert.equal(r.status,200);assert.ok(!r.body.slots.includes(slot));assert.deepEqual(Object.keys(r.body).sort(),['date','slots','subjectToConfirmation'].sort());
   assert.equal((await request('appointment-availability?date=2099-01-01')).status,400);
-  const status=await request('appointment-status','POST',{id:reference,code});assert.equal(status.body.confirmedDate,day);
+  const status=await request('appointment-status','POST',{bookingId});assert.equal(status.body.confirmedDate,day);assert.equal(status.body.confirmedTime,slot);assert.equal(status.body.status,'approved');
   const requestChange={id:reference,code,type:'reschedule',date:day,time:slot,confirm:true};
   assert.equal((await request('appointment-change-request','POST',{...requestChange,code:'a'.repeat(64)})).status,403);
   assert.equal((await request('appointment-change-request','POST',{...requestChange,time:'23:00'})).status,400);
-  assert.equal((await request('appointment-change-request','POST',requestChange)).status,202);
+  assert.equal((await request('appointment-change-request','POST',{bookingId,type:'reschedule',date:day,time:slot,confirm:true})).status,202);
   const pending=await request('appointment-status','POST',{id:reference,code});assert.equal(pending.body.status,'approved');assert.equal(pending.body.changeRequest.state,'pending');
   assert.equal((await request('appointment-change-request','POST',requestChange)).status,409);
   const a=await db.get('appointments',reference);
@@ -56,6 +64,7 @@ test('private portal, appointment tracking and availability protect clinical dat
   assert.equal((await db.get('appointments',reference)).status,'approved');
   await db.update('appointments',reference,{createdAt:'2000-01-01T00:00:00Z'});
   assert.equal((await request('appointment-status','POST',{id:reference,code})).status,403);
+  assert.equal((await request('appointment-status','POST',{bookingId})).status,403);
  });
  const patient=await request('patient','POST',{name:'Synthetic patient',phone:'03005550124'},doctor);assert.equal(patient.status,201);
  const patientId=patient.body.id;

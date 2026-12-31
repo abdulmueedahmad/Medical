@@ -1,5 +1,5 @@
 // Only explicitly public, static offline assets are stored. Never cache staff pages, APIs, or patient records.
-const CACHE='clinic-public-offline-v7';
+const CACHE='clinic-public-offline-v8';
 importScripts('/clinic-patient-booking.js');
 self.addEventListener('sync',event=>{if(event.tag==='clinic-patient-booking')event.waitUntil(self.ClinicOfflineBooking.flush())});
 const WORKSPACE='/clinic-offline-assets/workspace.html';
