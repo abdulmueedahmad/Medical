@@ -7,6 +7,7 @@ import {randomUUID,randomBytes,scryptSync} from 'node:crypto';
 import {clinicToday,clinicTimeSlots} from '../src/lib/clinic-hours.mjs';
 import {reminderConfig,reminderStatus,reminderPolicyId,runAppointmentReminders} from '../src/lib/clinic-appointment-reminders.mjs';
 import {appointmentCalendar} from '../src/lib/clinic-calendar.mjs';
+import {newYearGreetingYear,visibleNewYearGreeting} from '../src/lib/clinic-new-year.mjs';
 import {validateMeetLink,videoJoinWindow,videoBinding} from '../src/lib/clinic-video-visit.mjs';
 if(process.env.DATABASE_URL||process.env.MONGODB_URI||process.env.VERCEL)throw Error('Use isolated local database');
 const dir=mkdtempSync(join(tmpdir(),'clinic-experience-'));
@@ -83,3 +84,21 @@ test('daily reminder worker respects opt-in, provider binding, cap, duplicate cl
  await runAppointmentReminders({db,env,fetcher,at});assert.equal(sends,20);
 });
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
+
+test('New Year greeting is annual, observes Pakistan midnight boundaries and resets dismissal each year',()=>{
+ const cases=[
+  ['2026-12-31T18:59:59Z',null],
+  ['2026-12-31T19:00:00Z','2027'],
+  ['2027-01-01T18:59:59Z','2027'],
+  ['2027-01-01T19:00:00Z',null],
+  ['2027-06-15T12:00:00Z',null],
+  ['2027-12-31T19:00:00Z','2028'],
+  ['2028-12-31T19:00:00Z','2029'],
+  ['2035-01-01T00:00:00Z','2035']
+ ];
+ for(const [at,expected] of cases)assert.equal(newYearGreetingYear(new Date(at)),expected);
+ assert.equal(newYearGreetingYear(new Date('invalid')),null);
+ assert.equal(visibleNewYearGreeting(new Date('2027-01-01T12:00:00Z'),'2027'),null);
+ assert.equal(visibleNewYearGreeting(new Date('2028-01-01T12:00:00Z'),'2027'),'2028');
+ assert.equal(visibleNewYearGreeting(new Date('2028-01-01T12:00:00Z'),null),'2028');
+});
