@@ -156,3 +156,24 @@ test('calendar service uses fixed anonymous URLs, rejects conflicting confirmati
  const offline=await fetchConfirmedMonthStarts(async()=>{throw Error('synthetic offline')},now);
  assert.equal(offline.feedReachable,false);assert.equal(islamicGreeting(now,offline.monthStarts),null);
 });
+
+test('Pakistan national greetings activate for exactly one local civil date, every year, including leap years',async()=>{
+ const {nationalGreeting,NATIONAL_OCCASIONS,visibleNationalGreeting}=await import('../src/lib/clinic-national-greeting.mjs');
+ const expected={'02-05':'kashmir-solidarity','03-23':'pakistan-day','05-01':'labour-day','05-28':'youm-e-takbeer','08-11':'minorities-day','08-14':'independence-day','09-06':'defence-day','09-11':'quaid-remembrance','10-27':'kashmir-black-day','11-09':'iqbal-day','12-25':'quaid-day'};
+ assert.equal(NATIONAL_OCCASIONS.length,Object.keys(expected).length);
+ for(const year of [2027,2028,2035]){
+  for(const [date,id] of Object.entries(expected)){
+   const t=Date.parse(year+'-'+date+'T00:00:00+05:00');
+   assert.equal(nationalGreeting(new Date(t-1)),null,id+' before');
+   assert.equal(nationalGreeting(new Date(t))?.id,id,id+' at local midnight');
+   assert.equal(nationalGreeting(new Date(t+86400000-1))?.id,id,id+' last instant');
+   assert.equal(nationalGreeting(new Date(t+86400000)),null,id+' expiry');
+   assert.ok(nationalGreeting(new Date(t)).urdu&&nationalGreeting(new Date(t)).message);
+   const key=id+'-'+year;
+   assert.equal(visibleNationalGreeting(new Date(t),[key]),null);
+   assert.equal(visibleNationalGreeting(new Date(t),[id+'-'+(year-1)])?.id,id);
+  }
+ }
+ assert.equal(nationalGreeting(new Date('2027-08-15T12:00:00+05:00')),null);
+ assert.equal(nationalGreeting(new Date('invalid')),null);
+});
