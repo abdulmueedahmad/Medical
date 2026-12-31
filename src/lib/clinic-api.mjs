@@ -1,7 +1,7 @@
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
-import {maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
+import {maintenanceCutoff,maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
-import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck} from './clinic-overflow-providers.mjs';
+import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck,previewSecondaryCleanup} from './clinic-overflow-providers.mjs';
 import {restoreOverflow} from './clinic-storage-overflow.mjs';
 import {readOverflowPolicy,recordOverflowPolicy,overflowBinding,routeRoutineBooking,reconcileRoutineQueues} from './clinic-resilient-booking.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
@@ -497,6 +497,33 @@ export async function handle(req,action){try{
   if(b.confirm!=='RECONCILE_ROUTINE_REQUESTS_ONLY'||Object.keys(b).some(k=>k!=='confirm'))fail(400,'Confirm routine request import only');
   if(!await storageRateGuard(()=>rate(db,req,'storage-overflow-reconcile',3,300,session.role),'overflow-reconcile:'+session.role))fail(429,'Try again later');
   return reply(await runOverflowReconciliation());
+ }
+ // Doctor-only reclaim of old technical / authenticated synthetic items; no
+ // clinical deletion. A fresh preview and durable authorization audit are required.
+ if(action==='secondary-storage-maintenance'&&(method==='GET'||method==='POST')){
+  const session=await staff(req,db,['doctor']);
+  const source=method==='GET'?new URL(req.url).searchParams.get('source'):b.source;
+  if(!['d1','drive'].includes(source))fail(400,'Select D1 or clinic Drive');
+  if(method==='POST'&&(b.confirm!=='RECLAIM_SECONDARY_TECHNICAL_ONLY'||!maintenanceCutoffValid(b.cutoff)||!/^[a-f0-9]{64}$/.test(b.token||'')||Object.keys(b).sort().join(',')!=='confirm,cutoff,source,token'))fail(400,'A fresh cleanup preview and explicit confirmation are required');
+  if(process.env.VERCEL_ENV!=='production')fail(503,'Secondary maintenance is production-only');
+  if(!await storageRateGuard(()=>rate(db,req,'secondary-storage-maintenance',5,300,session.role),'secondary-maintenance:'+session.role+':'+method))fail(429,'Try again later');
+  const env=process.env,key=providerQueueKey(env),connection=source==='drive'?await db.driveConnection?.():null;
+  if(source==='drive'&&!connection)fail(503,'Connect the verified clinic account first');
+  const binding=createHmac('sha256',Buffer.from(key,'hex')).update(JSON.stringify(['secondary-maintenance',source,source==='drive'?[connection.folder_id,connection.encrypted_refresh_token]:[env.CLOUDFLARE_ACCOUNT_ID,env.CLOUDFLARE_DATABASE_ID]])).digest('hex');
+  const provider=source==='d1'?d1OverflowProvider(env,fetch,'synthetic'):await driveOverflowProvider(connection,env,fetch,'synthetic');
+  let auditId=null;
+  try{
+   const result=await previewSecondaryCleanup({provider,key,source,binding,cutoff:method==='GET'?maintenanceCutoff():b.cutoff,token:method==='GET'?null:b.token,beforeDelete:async summary=>{
+    if(source==='drive'){const latest=await db.driveConnection?.();if(latest?.folder_id!==connection.folder_id||latest?.encrypted_refresh_token!==connection.encrypted_refresh_token)fail(409,'Clinic Drive changed; preview again')}
+    auditId=id();await db.insert('audit',{id:auditId,role:session.role,action:'secondary_technical_cleanup_authorized',target:source,count:summary.eligibleCount,createdAt:now()});
+   }});
+   if(method==='POST'&&auditId){
+    await db.insert('audit',{id:id(),role:session.role,action:'secondary_technical_cleanup_completed',target:source,authorization:auditId,count:result.removed,createdAt:now()});
+   }
+   return reply(result);
+  }catch(error){if(error?.status===409)fail(409,'Cleanup selection or clinic account changed; preview again');
+   if(auditId)console.warn('Secondary technical cleanup needs recheck',{source});fail(503,'Cleanup could not be verified. Preview again; no clinical records are eligible.');
+  }
  }
  // Capacity maintenance never deletes appointments, patients, medical history,
  // payment data, or audit records; it is separate from clinical archival.
