@@ -85,14 +85,18 @@ test('daily reminder worker respects opt-in, provider binding, cap, duplicate cl
 });
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
 
-test('New Year greeting is annual, observes Pakistan midnight boundaries and resets dismissal each year',()=>{
+test('New Year greeting lasts seven days annually, observes Pakistan midnight boundaries and resets dismissal each year',()=>{
  const cases=[
   ['2026-12-31T18:59:59Z',null],
   ['2026-12-31T19:00:00Z','2027'],
   ['2027-01-01T18:59:59Z','2027'],
-  ['2027-01-01T19:00:00Z',null],
+  ['2027-01-01T19:00:00Z','2027'],
+  ['2027-01-07T18:59:59Z','2027'],
+  ['2027-01-07T19:00:00Z',null],
   ['2027-06-15T12:00:00Z',null],
   ['2027-12-31T19:00:00Z','2028'],
+  ['2028-01-07T18:59:59Z','2028'],
+  ['2028-01-07T19:00:00Z',null],
   ['2028-12-31T19:00:00Z','2029'],
   ['2035-01-01T00:00:00Z','2035']
  ];
@@ -101,4 +105,6 @@ test('New Year greeting is annual, observes Pakistan midnight boundaries and res
  assert.equal(visibleNewYearGreeting(new Date('2027-01-01T12:00:00Z'),'2027'),null);
  assert.equal(visibleNewYearGreeting(new Date('2028-01-01T12:00:00Z'),'2027'),'2028');
  assert.equal(visibleNewYearGreeting(new Date('2028-01-01T12:00:00Z'),null),'2028');
+ assert.equal(visibleNewYearGreeting(new Date('2028-01-06T12:00:00Z'),'2028'),null);
+ assert.equal(visibleNewYearGreeting(new Date('2028-01-07T19:00:00Z'),null),null);
 });
