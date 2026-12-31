@@ -21,6 +21,17 @@ async function withDb(fn){
  const sql=postgres(process.env.DATABASE_URL,{ssl:{rejectUnauthorized:true},max:1,prepare:false,connect_timeout:10,idle_timeout:5});
  try{return await fn(sql)}finally{await sql.end({timeout:2})}
 }
+// Archive-only visits must remain recoverable. The same transaction lock is
+// acquired when moving a visit out of Neon. No replacement/disconnect may
+// strand a record after the doctor's verified archive move.
+async function guardedDriveChange(fn){
+ return withDb(sql=>sql.begin(async tx=>{
+  await tx`SELECT pg_advisory_xact_lock(73168113)`;
+  const [moved]=await tx`SELECT id FROM public.clinic_items WHERE kind='audit' AND doc->>'action'='medical_visit_archive_index_v1' AND doc->>'state'='moved' LIMIT 1`;
+  if(moved)return null;return fn(tx);
+ }));
+}
+const archiveBlocked=()=>page('Clinic archive protection','<p>Restore the archived-only clinical visits to Neon before replacing or disconnecting the clinic Google Drive. This protects recovery of records. If access was lost, restore them from the independent D1 archive copy first.</p>',409);
 export async function googleDriveSetup(req){
  if(process.env.CLINIC_GOOGLE_DRIVE_SETUP_ENABLED!=='1')return page('Drive setup disabled','<p>Contact the clinic administrator.</p>',503);
  let stage='request';
@@ -53,11 +64,14 @@ export async function googleDriveSetup(req){
  if(b.get('action')==='disconnect'){
   if(b.get('confirm')!=='yes'||!b.get('revision'))return page('Confirmation required','<p>Return to the Drive settings page and confirm.</p>',400);
   stage='database-disconnect';
-  const rows=await withDb(sql=>sql`DELETE FROM public.clinic_google_drive_connection WHERE id=1 AND verified_at::text=${b.get('revision')} RETURNING id`);
+  const rows=await guardedDriveChange(sql=>sql`DELETE FROM public.clinic_google_drive_connection WHERE id=1 AND verified_at::text=${b.get('revision')} RETURNING id`);
+  if(rows===null)return archiveBlocked();
   if(rows.length!==1)return page('Connection changed','<p>Reload the setup page before disconnecting.</p>',409);
   return page('Google Drive disconnected','<p>Saved clinic authorization removed. No Google Drive files were accessed or deleted. To revoke the old Google grant completely, use <a href="https://myaccount.google.com/connections" rel="noreferrer">Google Account connections</a> while signed into that account.</p><p><a href="'+path+'">Connect a clinic Google account</a></p>');
  }
  if(b.get('action')==='start'){
+  const permitted=await guardedDriveChange(async()=>true);if(permitted===null)return archiveBlocked();
+
   const email=normalizeDriveEmail(b.get('email'));
   if(!email||b.get('clinicOnly')!=='yes')return page('Clinic account confirmation required','<p>Enter the doctor’s dedicated clinic account and confirm clinic-only use.</p><p><a href="'+path+'">Restart setup</a></p>',400);
   stage='database-check'; const saved=await withDb(sql=>sql`SELECT verified_at::text AS revision FROM public.clinic_google_drive_connection WHERE id=1`);
@@ -76,9 +90,10 @@ export async function googleDriveSetup(req){
  stage='drive-encrypted-recovery-test'; await encryptedRecoverySmokeTest(renewed.access_token,folder.id);
  // Replace only the exact connection reviewed at the start. Never touch the old Drive.
  stage='database-save'; const encrypted=protectToken(c,renewed.refresh_token||t.refresh_token,email);
- const rows=await withDb(sql=>state.account.revision===null?
+ const rows=await guardedDriveChange(sql=>state.account.revision===null?
   sql`INSERT INTO public.clinic_google_drive_connection(id,folder_id,encrypted_refresh_token,verified_at) VALUES (1,${folder.id},${encrypted},now()) ON CONFLICT(id) DO NOTHING RETURNING id`:
   sql`UPDATE public.clinic_google_drive_connection SET folder_id=${folder.id},encrypted_refresh_token=${encrypted},verified_at=now() WHERE id=1 AND verified_at::text=${state.account.revision} RETURNING id`);
+ if(rows===null)return archiveBlocked();
  if(rows.length!==1)throw Error('Connection changed; verification must be restarted');
  return page('Google Drive test successful','<p>Verified clinic account: '+esc(email)+'</p><p>Token refresh, encrypted dummy upload, download, decryption, rename and trash verified. New clinic folder and encrypted authorization saved. No patient data has been uploaded.</p><p>Automatic medical-data backups are not enabled by this test. Return to the doctor dashboard and select Check Drive to see the newly verified storage capacity.</p>');
 
@@ -99,4 +114,5 @@ export async function googleDriveSetup(req){
   return page('Drive setup not completed','<p>Failed step: '+esc(stage)+(status?' (HTTP '+esc(status)+')':'')+(reason?' — '+esc(reason):'')+'.</p><p>'+esc(advice)+'</p><p>No patient records have been changed. A failed test may leave a dummy file or newly created folder.</p><p><a href="'+path+'">Restart Google Drive setup</a></p>',503);
  }
 }
+
 

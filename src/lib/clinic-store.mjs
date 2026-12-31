@@ -183,6 +183,49 @@ async function connectPostgres(){
  await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('audit',${auditEvent.id},${tx.json(auditEvent)})`;
  return {status:'saved',id:record.id};
  });
+ root.medicalArchivePatientClear=async patientId=>{
+  const [blocked]=await sql`SELECT id FROM public.clinic_items WHERE kind='appointments' AND doc->>'patientId'=${patientId} AND (doc->>'status' IN ('pending','approved') OR doc->>'appointmentType'='surgery' OR COALESCE(doc->>'paymentStatus','') NOT IN ('','not_required','not_applicable','unpaid','none')) LIMIT 1`;
+  return !blocked;
+ };
+ root.medicalArchivePolicyWrite=({sessionId,connection,event})=>sql.begin(async tx=>{
+  await tx`SELECT pg_advisory_xact_lock(73168113)`;
+  const [session]=await tx`SELECT id FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' AND (doc->>'expiresAt')::timestamptz>now() FOR SHARE`;
+  if(!session)return false;
+  if(event.enabled){const [conn]=await tx`SELECT folder_id,encrypted_refresh_token FROM public.clinic_google_drive_connection WHERE id=1 FOR SHARE`;if(conn?.folder_id!==connection?.folder_id||conn?.encrypted_refresh_token!==connection?.encrypted_refresh_token)return false;}
+  await adapter(tx).insert('audit',event);return true;
+ });
+ // The only browser medical archive removal: exact authenticated archived row,
+ // matching patient, signed-in doctor, current destination, immutable copies
+ // checked by the caller. Audit and source removal are one SQL transaction.
+ root.medicalArchiveMove=({sessionId,row,patient,index,connection,policyId,event})=>sql.begin(async tx=>{
+  await tx`SELECT pg_advisory_xact_lock(73168113)`;
+  await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;
+  const [session]=await tx`SELECT id FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' AND (doc->>'expiresAt')::timestamptz>now() FOR SHARE`;
+  const [conn]=await tx`SELECT folder_id,encrypted_refresh_token FROM public.clinic_google_drive_connection WHERE id=1 FOR SHARE`;
+  if(!session||conn?.folder_id!==connection.folder_id||conn?.encrypted_refresh_token!==connection.encrypted_refresh_token)return false;
+  const [policy]=await tx`SELECT id,doc FROM public.clinic_items WHERE kind='audit' AND doc->>'action'='medical_archive_policy_v1' ORDER BY doc->>'createdAt' DESC,id DESC LIMIT 1`;
+  if(policy?.id!==policyId||policy.doc.enabled!==true||policy.doc.binding!==index.binding)return false;
+  const [state]=await tx`SELECT doc FROM public.clinic_items WHERE kind='audit' AND id=${index.id} FOR UPDATE`;
+  if(!state||state.doc.state!=='prepared'||state.doc.digest!==index.digest||state.doc.binding!==index.binding||state.doc.recordId!==row.id||state.doc.patientId!==patient.id)return false;
+  const [p]=await tx`SELECT id FROM public.clinic_items WHERE kind='patients' AND id=${patient.id} AND doc=${tx.json(patient)}::jsonb FOR SHARE`;
+  if(!p)return false;
+  const [active]=await tx`SELECT id FROM public.clinic_items WHERE kind='appointments' AND doc->>'patientId'=${patient.id} AND (doc->>'status' IN ('pending','approved') OR doc->>'appointmentType'='surgery' OR COALESCE(doc->>'paymentStatus','') NOT IN ('','not_required','not_applicable','unpaid','none')) LIMIT 1`;
+  if(active)return false;
+  const removed=await tx`DELETE FROM public.clinic_items WHERE kind='records' AND id=${row.id} AND doc=${tx.json(row)}::jsonb RETURNING id`;
+  if(removed.length!==1)return false;
+  const db=adapter(tx);if(!await db.update('audit',index.id,{state:'moved',movedAt:event.createdAt}))throw Error('Archive index changed');await db.insert('audit',event);return true;
+ });
+ root.medicalArchiveRestore=({sessionId,row,index,event})=>sql.begin(async tx=>{
+  await tx`SELECT pg_advisory_xact_lock(73168113)`;
+  const [session]=await tx`SELECT id FROM public.clinic_items WHERE kind='sessions' AND id=${sessionId} AND doc->>'role'='doctor' AND (doc->>'expiresAt')::timestamptz>now() FOR SHARE`;
+  const [state]=await tx`SELECT doc FROM public.clinic_items WHERE kind='audit' AND id=${index.id} FOR UPDATE`;
+  if(!session||!state||state.doc.state!=='moved'||state.doc.digest!==index.digest||state.doc.recordId!==row.id||state.doc.patientId!==row.patientId)return false;
+  const [patient]=await tx`SELECT id FROM public.clinic_items WHERE kind='patients' AND id=${row.patientId} FOR SHARE`;
+  if(!patient)return false;
+  const restored=await tx`INSERT INTO public.clinic_items(kind,id,doc) VALUES ('records',${row.id},${tx.json(row)}) ON CONFLICT(kind,id) DO NOTHING RETURNING id`;
+  if(restored.length!==1)return false;
+  const db=adapter(tx);if(!await db.update('audit',index.id,{state:'restored',restoredAt:event.createdAt}))throw Error('Archive index changed');await db.insert('audit',event);return true;
+ });
  root.queueTransaction=fn=>sql.begin(async tx=>{await tx`SELECT number FROM public.clinic_queue_counter WHERE id=1 FOR UPDATE`;return fn(adapter(tx))});
  return root;
 }

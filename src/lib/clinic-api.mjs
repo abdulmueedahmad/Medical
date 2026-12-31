@@ -3,6 +3,7 @@ import {maintenanceCutoff,maintenanceCutoffValid} from './clinic-database-mainte
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
 import {providerQueueKey,d1OverflowProvider,driveOverflowProvider,runProviderRecoveryCheck,previewSecondaryCleanup} from './clinic-overflow-providers.mjs';
 import {restoreOverflow} from './clinic-storage-overflow.mjs';
+import {archiveRoot,archiveAgeCutoff,eligibleMedicalVisit,medicalArchiveBinding,makeMedicalEnvelope,writeMedicalCopies,verifyMedicalCopies,readOneMedicalCopy,medicalD1,medicalDrive,medicalArchiveIndexId,MEDICAL_ARCHIVE_ACTION} from './clinic-medical-archive.mjs';
 import {readOverflowPolicy,recordOverflowPolicy,overflowBinding,routeRoutineBooking,reconcileRoutineQueues} from './clinic-resilient-booking.mjs';
 import {invitationAllowed} from './clinic-staff-invitation.mjs';
 import {findSurgery} from './clinic-surgeries.mjs';
@@ -497,6 +498,94 @@ export async function handle(req,action){try{
   if(b.confirm!=='RECONCILE_ROUTINE_REQUESTS_ONLY'||Object.keys(b).some(k=>k!=='confirm'))fail(400,'Confirm routine request import only');
   if(!await storageRateGuard(()=>rate(db,req,'storage-overflow-reconcile',3,300,session.role),'overflow-reconcile:'+session.role))fail(429,'Try again later');
   return reply(await runOverflowReconciliation());
+ }
+ // Independent medical-history archive. This is deliberately not automatic
+ // failover and cannot run under the routine appointment consent policy.
+ if(action.startsWith('medical-archive-')){
+  const session=await staff(req,db,['doctor']);
+  if(process.env.VERCEL_ENV!=='production'||!db.medicalArchiveMove||!db.medicalArchiveRestore||!db.medicalArchivePolicyWrite||!db.medicalArchivePatientClear)fail(503,'Medical archive workflow requires production PostgreSQL');
+  if(!await storageRateGuard(()=>rate(db,req,action,12,300,session.role),'medical-archive:'+session.role+':'+action))fail(429,'Please retry later');
+  const env=process.env,root=archiveRoot(env),connection=await db.driveConnection?.(),binding=medicalArchiveBinding(connection,env);
+  const [policy]=await db.list('audit',{action:'medical_archive_policy_v1'},1);
+  const enabled=!!binding&&policy?.enabled===true&&policy.binding===binding;
+  const providers=()=>[{name:'d1',get:async(...args)=>medicalD1(env,fetch).get(...args)},{name:'drive',get:async(...args)=>(await medicalDrive(connection,env,fetch)).get(...args)}];
+  const writeProviders=async()=>[medicalD1(env,fetch),await medicalDrive(connection,env,fetch)];
+  const pwd=async()=>{if(!db.staffPassword||!passwordOK(b.password,await db.staffPassword('doctor')))fail(403,'Current doctor password required')};
+  const unchanged=async()=>medicalArchiveBinding(await db.driveConnection?.(),env)===binding;
+  if(action==='medical-archive-policy'&&method==='GET')return reply({enabled,cutoff:archiveAgeCutoff(),configured:!!binding});
+  if(action==='medical-archive-policy'&&method==='POST'){
+   await pwd();
+   if(!['AUTHORIZE_MEDICAL_ARCHIVE','PAUSE_MEDICAL_ARCHIVE'].includes(b.confirm)||Object.keys(b).sort().join(',')!=='confirm,password')fail(400,'Explicit medical archive authorization required');
+   const activate=b.confirm==='AUTHORIZE_MEDICAL_ARCHIVE';
+   if(activate&&!enabled){
+    if(!binding)fail(503,'Verified clinic-only Drive and D1 required');
+    const ps=await writeProviders();await ps[0].provision();
+    const dummy=makeMedicalEnvelope({synthetic:true,id:id(),notice:'Synthetic archive recovery test; no patient data'},'synthetic',root);
+    const restored=await writeMedicalCopies(ps,dummy,root);if(restored.synthetic!==true||!await unchanged())fail(409,'Archive recovery or destination changed');
+   }
+   if(activate&&enabled)return reply({enabled:true,cutoff:archiveAgeCutoff()});
+   if(!await db.medicalArchivePolicyWrite({sessionId:session.id,connection,event:{id:id(),action:'medical_archive_policy_v1',role:'doctor',target:'medical_archive',enabled:activate,binding,createdAt:now()}}))fail(409,'Doctor session or archive destination changed');
+   return reply({enabled:activate,cutoff:archiveAgeCutoff()});
+  }
+  if(action==='medical-archive-list'&&method==='GET'){
+   const patientId=text(new URL(req.url).searchParams.get('patientId'),80,true);if(!await db.get('patients',patientId))fail(404,'Patient not found');
+   const {items:rows,nextOffset}=await page(db,req,'audit',{action:MEDICAL_ARCHIVE_ACTION,patientId});
+   return reply({items:rows.map(x=>({archiveId:x.archiveId,recordId:x.recordId,state:x.state,createdAt:x.createdAt,movedAt:x.movedAt??null})),nextOffset});
+  }
+  if(action==='medical-archive-prepare'&&method==='POST'){
+   if(!enabled)fail(503,'Doctor must authorize medical archive destinations first');
+   if(b.confirm!=='PREPARE_REVIEWED_OLD_VISIT'||Object.keys(b).sort().join(',')!=='confirm,patientId,recordId')fail(400,'Review and select one old archived visit');
+   const patientId=text(b.patientId,80,true),recordId=text(b.recordId,80,true);
+   const patient=await db.get('patients',patientId),row=await db.get('records',recordId);
+   if(!patient||!row||row.patientId!==patientId)fail(404,'Visit not found');
+   if(!eligibleMedicalVisit(row,unseal(row.details),patient))fail(409,'Only inactive visits older than two years by creation and visit date, without recent follow-up, surgery or holds, are eligible');
+   if(!await db.medicalArchivePatientClear(patientId))fail(409,'Patient has an active, surgery or payment-linked appointment; review outside automated archive workflow');
+   const envelope=makeMedicalEnvelope(row,'visit',root),indexId=medicalArchiveIndexId(envelope.archiveId);
+   const old=await db.get('audit',indexId);
+   if(old&&old.state==='moved')fail(409,'This visit is already moved');
+   const restored=await writeMedicalCopies(await writeProviders(),envelope,root);
+   if(restored.id!==recordId||restored.patientId!==patientId||!eligibleMedicalVisit(restored,unseal(restored.details),patient)||!await unchanged())fail(409,'Archive recovery or destination changed; source retained');
+   await db.queueTransaction(async tx=>{
+    const existing=await tx.get('audit',indexId);
+    if(existing){
+     if(existing.digest!==envelope.digest||existing.binding!==binding||existing.state==='moved')fail(409,'Archive state changed');
+     await tx.update('audit',indexId,{state:'prepared',preparedAt:now()});
+    }else await tx.insert('audit',{id:indexId,action:MEDICAL_ARCHIVE_ACTION,role:'doctor',archiveId:envelope.archiveId,patientId,recordId,digest:envelope.digest,binding,state:'prepared',createdAt:now()});
+    await audit(tx,session.role,'medical_archive_prepared',indexId);
+   });
+   return reply({archiveId:envelope.archiveId,state:'prepared',verifiedCopies:2});
+  }
+  if(['medical-archive-move','medical-archive-view','medical-archive-restore'].includes(action)&&method==='POST'){
+   const archiveId=text(b.archiveId,64,true);if(!/^[a-f0-9]{64}$/.test(archiveId))fail(400,'Invalid archive reference');
+   const index=await db.get('audit',medicalArchiveIndexId(archiveId));
+   if(!index||index.action!==MEDICAL_ARCHIVE_ACTION||index.archiveId!==archiveId)fail(404,'Archive not found');
+   if(action==='medical-archive-move'){
+    if(!enabled||index.binding!==binding||index.state!=='prepared')fail(409,'Archive is not prepared on the currently authorized storage');
+    await pwd();
+    if(b.confirm!=='MOVE_VERIFIED_OLD_VISIT'||Object.keys(b).sort().join(',')!=='archiveId,confirm,password')fail(400,'Confirm verified archive removal');
+    const row=await verifyMedicalCopies(await writeProviders(),{archiveId,digest:index.digest,purpose:'visit'},root);
+    const patient=await db.get('patients',index.patientId);
+    if(row.id!==index.recordId||row.patientId!==index.patientId||!eligibleMedicalVisit(row,unseal(row.details),patient))fail(409,'Visit eligibility changed; source retained');
+    const moved=await db.medicalArchiveMove({sessionId:session.id,row,patient,index,connection,policyId:policy.id,event:{id:id(),role:'doctor',action:'medical_archive_source_removed',target:index.id,createdAt:now()}});
+    if(!moved)fail(409,'Source, patient, appointment/payment/surgery status, or authorization changed; source retained');
+    return reply({state:'moved',retainedCopies:2});
+   }
+   if(index.state!=='moved')fail(409,'Visit has not been moved to archive');
+   if(action==='medical-archive-view'){
+    if(b.confirm!=='VIEW_ARCHIVED_VISIT'||Object.keys(b).sort().join(',')!=='archiveId,confirm')fail(400,'Confirm archived visit access');
+   }else{await pwd();if(b.confirm!=='RESTORE_ARCHIVED_VISIT'||Object.keys(b).sort().join(',')!=='archiveId,confirm,password')fail(400,'Confirm restoration to Neon');}
+   const row=await readOneMedicalCopy(providers(),index,root);
+   if(row.id!==index.recordId||row.patientId!==index.patientId)fail(409,'Archive identity mismatch');
+   const details=unseal(row.details); // verify clinical-record encryption as well as envelope.
+   if(action==='medical-archive-view'){
+    await audit(db,session.role,'medical_archive_viewed',index.id);
+    return reply({visit:{visitDate:details.visitDate,diagnosis:details.diagnosis,treatment:details.treatment,medicines:details.medicines,notes:details.notes,followUp:details.followUp}});
+   }
+   const restored=await db.medicalArchiveRestore({sessionId:session.id,row,index,event:{id:id(),role:'doctor',action:'medical_archive_restored',target:index.id,createdAt:now()}});
+   if(!restored)fail(409,'Restore conflict; archive copies retained');
+   return reply({state:'restored'});
+  }
+  fail(404,'Unknown medical archive action');
  }
  // Doctor-only reclaim of old technical / authenticated synthetic items; no
  // clinical deletion. A fresh preview and durable authorization audit are required.
