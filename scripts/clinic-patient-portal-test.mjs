@@ -36,7 +36,7 @@ test('private portal, appointment tracking and availability protect clinical dat
   assert.equal((await request('appointment-status','POST',{id:reference,code:'0'.repeat(64)})).status,403);
   assert.equal((await request('appointment-status','POST',{id:randomUUID(),code})).status,403);
   const r=await request('appointment-status','POST',{id:reference,code});assert.equal(r.status,200);assert.equal(r.cache,'no-store');assert.equal(r.body.status,'pending');assert.equal(r.body.queueNumber,booked.body.queueNumber);
-  assert.deepEqual(Object.keys(r.body).sort(),['queueNumber','status','requestedDate','requestedTime','confirmedDate','confirmedTime','paymentStatus','changeRequest'].sort());
+  assert.deepEqual(Object.keys(r.body).sort(),['queueNumber','status','requestedDate','requestedTime','confirmedDate','confirmedTime','paymentStatus','emailReminderAvailable','emailReminderOptIn','reminderState','videoVisit','videoJoinAvailable','videoJoinUrl','changeRequest'].sort());
   assert.ok(!JSON.stringify(r.body).includes('PRIVATE_'));
  });
  await t.test('availability excludes confirmed slots, never exposes records',async()=>{

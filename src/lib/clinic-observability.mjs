@@ -3,21 +3,21 @@ import { randomUUID } from 'node:crypto';
 // Operation labels are static source-code names, never request URLs, IDs, or query parameters.
 // Explicit API contract, shared by dispatch validation and sanitized logging.
 const readActions = new Set([
- 'appointments','appointment-availability','patient-portal-releases','database-maintenance','database-storage','gateway-live-config','gateway-payment-review',
+ 'appointments','appointment-availability','appointment-reminder-policy','patient-portal-releases','database-maintenance','database-storage','gateway-live-config','gateway-payment-review',
  'gateway-preview-config','gateway-setup-status','google-drive-monitoring','history','medical-archive-list',
  'medical-archive-policy','offline-booking-key','offline-devices','patient-record-directory','patients',
  'payment-config','payment-emergency-stop','payment-notifications','review-moderation','reviews',
  'secondary-storage-maintenance','session','staff-recovery-enrollment-status','staff-recovery-status',
- 'storage-drive-signal','storage-overflow-policy','storage-overflow-public-status','visit-record-directory'
+ 'staff-mfa-status','storage-drive-signal','storage-overflow-policy','storage-overflow-public-status','visit-record-directory'
 ]);
 const writeActions = new Set([
- 'appointment-archive','appointment-status','appointment-change-request','appointment-change-review','patient-portal-release','patient-portal-revoke','patient-portal-view','approve','book','book-resilient','chat','complete','database-maintenance',
+ 'appointment-archive','appointment-status','appointment-change-request','appointment-change-review','appointment-reminder-preference','appointment-reminder-policy','appointment-video-link','patient-portal-release','patient-portal-revoke','patient-portal-view','approve','book','book-resilient','chat','complete','database-maintenance',
  'gateway-jazzcash-sandbox-checkout','gateway-jazzcash-sandbox-inquiry','gateway-live-config','gateway-preview-config',
  'gateway-sandbox-test','history','link','login','logout','medical-archive-move','medical-archive-policy',
  'medical-archive-prepare','medical-archive-restore','medical-archive-view','offline-book','offline-history-sync',
  'offline-register','offline-renew','offline-revoke','patient','patient-edit','patient-record-archive',
  'payment-emergency-stop','payment-submit','payment-verify','review-moderation','reviews','secondary-storage-maintenance',
- 'staff-email-test','staff-invitation-activate','staff-recovery-enroll-finish','staff-recovery-enroll-start',
+ 'staff-mfa-start','staff-mfa-enable','staff-mfa-disable','staff-email-test','staff-invitation-activate','staff-recovery-enroll-finish','staff-recovery-enroll-start',
  'staff-recovery-reset','staff-recovery-start','storage-overflow-policy','storage-overflow-reconcile',
  'storage-overflow-review','storage-recovery-test','surgery-quote'
 ]);
@@ -28,13 +28,14 @@ export function clinicMethods(action){
 export function clinicOperation(action) {
   return clinicMethods(action).length||infrastructure.has(action)?action:'unknown';
 }
-export function clinicCronResponse(replica,overflow){
+export function clinicCronResponse(replica,overflow,reminders=null){
  const a=replica.status==='fulfilled'?replica.value:{status:'unavailable'};
  const b=overflow.status==='fulfilled'?overflow.value:{status:'unavailable'};
  // Disabled/not configured is intentional. An actual failed job or unavailable
  // provider is degraded, even if the worker returned a fulfilled promise.
- const degraded=replica.status==='rejected'||overflow.status==='rejected'||a.status==='unavailable'||b.status==='unavailable'||Number(a.failed||0)>0||Number(b.unavailable||0)>0||b.status==='primary_capacity_critical';
- return Response.json({...a,overflow:b},{status:degraded?503:200,headers:{'Cache-Control':'no-store'}});
+ const c=reminders?(reminders.status==='fulfilled'?reminders.value:{status:'unavailable'}):null;
+ const degraded=(c?.status==='unavailable'||Number(c?.failed||0)>0||Number(c?.unconfirmed||0)>0)||replica.status==='rejected'||overflow.status==='rejected'||a.status==='unavailable'||b.status==='unavailable'||Number(a.failed||0)>0||Number(b.unavailable||0)>0||b.status==='primary_capacity_critical';
+ return Response.json({...a,overflow:b,...(c?{reminders:c}:{})},{status:degraded?503:200,headers:{'Cache-Control':'no-store'}});
 }
 
 export async function observeClinicRequest(request, operation, handler, log = console.info) {

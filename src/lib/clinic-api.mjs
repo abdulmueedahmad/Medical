@@ -1,3 +1,6 @@
+import {validateMeetLink,videoVisit,videoJoinWindow,videoBinding} from './clinic-video-visit.mjs';
+import {reminderConfig,reminderPolicyId,reminderStatus,runAppointmentReminders} from './clinic-appointment-reminders.mjs';
+import {mfaRecordId,mfaPendingId,newTotpSecret,matchTotp,newRecoveryCodes,recoveryCodeHash,matchRecoveryCode} from './clinic-mfa.mjs';
 import {clinicMethods} from './clinic-observability.mjs';
 import {ClinicBodyError,requestMediaType,readClinicBody} from './clinic-http.mjs';
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,clinicTimeSlots,timeMinutes,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
@@ -112,7 +115,22 @@ const cookieName='clinic_session';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const reply=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json',...extra}});
 function cookie(req,value,maxAge){return `${cookieName}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${new URL(req.url).protocol==='https:'||process.env.VERCEL?'; Secure':''}`}
-async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');if(s.phoneBinding!==staffPhoneBinding(s.role,allowedStaffPhone(s.role)))fail(401,'Sign in again');return s}
+async function staff(req,db,roles){const token=(req.headers.get('cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.split('=')[1];if(!token||!/^\w{64}$/.test(token))fail(401,'Staff login required');const s=await db.get('sessions',hash(token));if(!s||new Date(s.expiresAt).getTime()<=Date.now())fail(401,'Session expired');if(!roles.includes(s.role))fail(403,'Access denied');if(s.phoneBinding!==staffPhoneBinding(s.role,allowedStaffPhone(s.role)))fail(401,'Sign in again');if(s.passwordBinding&&s.passwordBinding!==staffPasswordBinding(s.role,await currentStaffPassword(db,s.role)))fail(401,'Password changed. Sign in again.');const mfa=await db.get('audit',mfaRecordId(s.role));if((s.mfaVersion||'')!==(mfa?.version||''))fail(401,'Security settings changed. Sign in again.');return s}
+async function currentStaffPassword(db,role){
+ const stored=db.staffPassword?await db.staffPassword(role):null;
+ const local=(!process.env.VERCEL&&process.env.NODE_ENV!=='production'&&!process.env.DATABASE_URL&&!process.env.MONGODB_URI)?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
+ return stored||local;
+}
+const staffPasswordBinding=(role,passwordHash)=>createHmac('sha256',key()).update(JSON.stringify(['staff-password-session-binding-v1',role,passwordHash])).digest('hex');
+function mfaVersionMatches(session,record){return (session.mfaVersion||'')===(record?.version||'')}
+function mfaProof(record,code){
+ if(!record?.enabled||!record.secretEncrypted)return null;
+ const {secret}=unseal(record.secretEncrypted),counter=matchTotp(secret,code,record.lastCounter);
+ if(counter!==null)return {lastCounter:counter,recoveryHashes:record.recoveryHashes};
+ const index=matchRecoveryCode(key(),record.role,record.version,code,record.recoveryHashes);
+ if(index<0)return null;
+ return {lastCounter:record.lastCounter,recoveryHashes:record.recoveryHashes.filter((_,i)=>i!==index)};
+}
 async function audit(db,role,action,target){await db.insert('audit',{id:id(),role,action,target,createdAt:now()})}
 async function rate(db,req,action,limit,seconds,scope){const ip=scope||(req.headers.get('x-real-ip')||req.headers.get('x-forwarded-for')||'local').split(',')[0];const bucket=Math.floor(Date.now()/(seconds*1000));const key=hash(`${action}|${ip}|${bucket}`);for(let i=0;i<limit;i++){try{await db.insert('rate',{id:key+'-'+i,createdAt:now(),expiresAt:new Date((bucket+2)*seconds*1000)});return}catch(e){if(!duplicate(e))throw e}}fail(429,'Too many requests; try again later')}
 
@@ -143,7 +161,7 @@ async function notifyPaymentStaff(db,appointmentId,queueNumber,event){
 function duplicate(e){return e?.code===11000||e?.code==='23505'||String(e?.message).includes('UNIQUE constraint failed')}
 async function page(db,req,kind,filter={}){const raw=new URL(req.url).searchParams.get('offset')||'0';if(!/^\d{1,9}$/.test(raw))fail(400,'Invalid page');const offset=Number(raw),size=250;const result=await db.list(kind,filter,size+1,offset);return {items:result.slice(0,size),nextOffset:result.length>size?offset+size:null}}
 function publicReview(r){return {id:r.id,name:r.name,rating:r.rating,comment:r.comment,date:r.createdAt,service:r.service,verified:false,status:r.status}}
-function appointment(r,role){const {clinical,patientId,activeKey,dayKey,paymentRefHash,paymentRefEncrypted,gatewayTransactionFingerprint,gatewayOrderId,paymentAccountLast4,offlineFingerprint,...safe}=r;return role==='doctor'?{...safe,patientId,...unseal(clinical),...(paymentRefEncrypted?{paymentReference:unseal(paymentRefEncrypted).reference}:{})}:safe}
+function appointment(r,role){const {clinical,patientId,activeKey,dayKey,paymentRefHash,paymentRefEncrypted,gatewayTransactionFingerprint,gatewayOrderId,paymentAccountLast4,offlineFingerprint,videoJoinEncrypted,videoJoinBinding,...safe}=r;const publicSafe={...safe,videoLinkConfigured:!!videoJoinEncrypted&&videoJoinBinding===videoBinding(r)};return role==='doctor'?{...publicSafe,patientId,...unseal(clinical),...(paymentRefEncrypted?{paymentReference:unseal(paymentRefEncrypted).reference}:{})}:publicSafe}
 const routineFee=2000;
 const paymentMethods=['jazzcash','easypaisa'];
 // Persistent stop switch is separate from appointment intake; production collection
@@ -288,6 +306,7 @@ async function notifyResilientBooking(db,record){
  const [notification,staffEmailNotification]=await Promise.all([notifyStaff(record.queueNumber,'booking'),notifyStaffBookingEmail(db,record)]);
  await db.update('appointments',record.id,{notification,staffEmailNotification:staffEmailNotification.states,staffEmailReceipts:staffEmailNotification.receipts});
 }
+export async function runClinicAppointmentReminders(){return runAppointmentReminders({db:await store()})}
 export async function runOverflowReconciliation(){
  const db=await store(),policy=await readOverflowPolicy(db);
  if(!policy.configured||!await clinicLiveIntakeReady(db))return {status:'not_configured'};
@@ -321,7 +340,54 @@ export async function handle(req,action){try{
   const row=await db.get('appointments',appointmentId);
   if(!row||!Number.isFinite(Date.parse(row.createdAt))||Date.now()-Date.parse(row.createdAt)>trackerLifetime)fail(403,'Invalid or expired access code. Contact the clinic.');
   // Explicit allowlist: no clinical, contact, identity, transaction or provider details.
-  return reply({queueNumber:row.queueNumber,status:row.status,requestedDate:row.preferredDate||'',requestedTime:row.preferredTime||'',confirmedDate:row.status==='approved'||row.status==='completed'?row.scheduledDate||'':'',confirmedTime:row.status==='approved'||row.status==='completed'?row.scheduledTime||'':'',paymentStatus:row.paymentStatus||'pay_at_clinic',changeRequest:row.patientChangeRequest?{type:row.patientChangeRequest.type,date:row.patientChangeRequest.date,time:row.patientChangeRequest.time,state:row.patientChangeRequest.state}:null});
+  let videoJoinUrl=null;
+  if(videoJoinWindow(row)&&row.videoJoinEncrypted&&row.videoJoinBinding===videoBinding(row))videoJoinUrl=validateMeetLink(unseal(row.videoJoinEncrypted).url);
+  return reply({queueNumber:row.queueNumber,status:row.status,requestedDate:row.preferredDate||'',requestedTime:row.preferredTime||'',confirmedDate:row.status==='approved'||row.status==='completed'?row.scheduledDate||'':'',confirmedTime:row.status==='approved'||row.status==='completed'?row.scheduledTime||'':'',paymentStatus:row.paymentStatus||'pay_at_clinic',emailReminderAvailable:!!row.email&&['pending','approved'].includes(row.status),emailReminderOptIn:row.reminderOptIn===true,reminderState:row.reminderReceipt?.state||'not_sent',videoVisit:videoVisit(row),videoJoinAvailable:!!videoJoinUrl,videoJoinUrl,changeRequest:row.patientChangeRequest?{type:row.patientChangeRequest.type,date:row.patientChangeRequest.date,time:row.patientChangeRequest.time,state:row.patientChangeRequest.state}:null});
+ }
+ if(action==='appointment-video-link'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  await rate(db,req,'appointment-video-link',10,900,session.role);
+  if(!passwordOK(b.password,await currentStaffPassword(db,'doctor')))fail(403,'Current doctor password required');
+  const remove=b.remove===true; if(b.remove!==undefined&&typeof b.remove!=='boolean')fail(400,'Invalid removal flag');
+  const appointmentId=text(b.id,80,true),url=remove?null:validateMeetLink(b.url);
+  if(!remove&&(!url||b.confirm!=='PRIVATE_MEETING_AND_PATIENT_VERIFIED'))fail(400,'Confirm a private meeting with restricted admission and verified patient identity.');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row||!videoVisit(row))fail(404,'Video consultation not found');
+   if(!remove&&(row.status!=='approved'||row.archivedAt||!isFutureClinicAppointmentTime(row.scheduledDate,row.scheduledTime)))fail(409,'Confirm a future video consultation first.');
+   if(b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed. Refresh first.');
+   const patch=remove?{videoJoinEncrypted:'',videoJoinBinding:''}:{videoJoinEncrypted:seal({url}),videoJoinBinding:videoBinding(row)};
+   await tx.update('appointments',appointmentId,{...patch,updatedAt:now()});
+   await audit(tx,session.role,remove?'clinic_video_link_removed':'clinic_video_link_configured',appointmentId);
+  });return reply({ok:true});
+ }
+ if(action==='appointment-reminder-preference'&&method==='POST'){
+  await rate(db,req,'appointment-reminder-preference',8,900);
+  const appointmentId=text(b.id,80,true);
+  if(!validCode(b.code,trackingCode(appointmentId)))fail(403,'Invalid or expired access code. Contact the clinic.');
+  if(typeof b.enabled!=='boolean')fail(400,'Choose a reminder preference');
+  await db.queueTransaction(async tx=>{
+   const row=await tx.get('appointments',appointmentId);
+   if(!row||!Number.isFinite(Date.parse(row.createdAt))||Date.now()-Date.parse(row.createdAt)>trackerLifetime)fail(403,'Invalid or expired access code. Contact the clinic.');
+   if(row.archivedAt||!['pending','approved'].includes(row.status)||!row.email)fail(409,'Email reminders are unavailable for this appointment.');
+   await tx.update('appointments',appointmentId,{reminderOptIn:b.enabled,reminderPreferenceAt:now()});
+   await audit(tx,'patient',b.enabled?'appointment_reminder_opt_in':'appointment_reminder_opt_out',appointmentId);
+  });return reply({enabled:b.enabled});
+ }
+ if(action==='appointment-reminder-policy'&&method==='GET'){
+  await staff(req,db,['admin','doctor']);return reply(await reminderStatus(db));
+ }
+ if(action==='appointment-reminder-policy'&&method==='POST'){
+  const session=await staff(req,db,['doctor']);
+  await rate(db,req,'appointment-reminder-policy',4,900,session.role);
+  if(typeof b.enabled!=='boolean'||!passwordOK(b.password,await currentStaffPassword(db,'doctor')))fail(403,'Current doctor password required');
+  const cfg=reminderConfig();
+  if(b.enabled&&(!cfg||b.confirm!=='VERIFIED_EXISTING_SENDER_AND_QUOTA'))fail(400,'Confirm your existing email sender and quota before enabling reminders.');
+  await db.queueTransaction(async tx=>{
+   const row={id:reminderPolicyId,action:'clinic_reminder_policy_v1',role:'doctor',enabled:b.enabled,binding:cfg?.binding||'',createdAt:now()};
+   if(await tx.get('audit',row.id))await tx.update('audit',row.id,row);else await tx.insert('audit',row);
+   await audit(tx,session.role,b.enabled?'appointment_reminders_enabled':'appointment_reminders_disabled','staff');
+  });return reply(await reminderStatus(db));
  }
  if(action==='appointment-change-request'&&method==='POST'){
   await rate(db,req,'appointment-change-request',5,900);
@@ -505,17 +571,72 @@ export async function handle(req,action){try{
   try{await audit(db,role,'staff_password_reset','staff')}catch{console.error('Staff recovery audit unavailable')}
   return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)});
  }
+ if(action==='staff-mfa-status'&&method==='GET'){
+  const session=await staff(req,db,['admin','doctor']),mfa=await db.get('audit',mfaRecordId(session.role));
+  return reply({enabled:mfa?.enabled===true,recoveryCodesRemaining:mfa?.enabled?mfa.recoveryHashes.length:0});
+ }
+ if(action==='staff-mfa-start'&&method==='POST'){
+  const session=await staff(req,db,['admin','doctor']);
+  await rate(db,req,'staff-mfa-start',5,900,session.role);
+  if(!passwordOK(b.password,await currentStaffPassword(db,session.role)))fail(403,'Current password required');
+  const secret=newTotpSecret(),codes=newRecoveryCodes(),version=randomBytes(16).toString('hex'),enrollmentId=randomBytes(24).toString('hex');
+  const expiresAt=new Date(Date.now()+600000).toISOString();
+  await db.queueTransaction(async tx=>{
+   const active=await tx.get('audit',mfaRecordId(session.role));
+   if(active?.enabled)fail(409,'Two-factor authentication is already enabled. Disable it with your current factor before enrolling another device.');
+   if(!mfaVersionMatches(session,active))fail(401,'Security settings changed. Sign in again.');
+   const pending={id:mfaPendingId(session.role),action:'staff_mfa_pending_v1',role:session.role,version,sessionId:session.id,enrollmentId,createdAt:now(),expiresAt,state:'pending',secretEncrypted:seal({secret}),recoveryHashes:codes.map(code=>recoveryCodeHash(key(),session.role,version,code))};
+   if(await tx.get('audit',pending.id))await tx.update('audit',pending.id,pending);else await tx.insert('audit',pending);
+  });
+  return reply({secret,recoveryCodes:codes,enrollmentId,expiresAt});
+ }
+ if(action==='staff-mfa-enable'&&method==='POST'){
+  const session=await staff(req,db,['admin','doctor']);
+  await rate(db,req,'staff-mfa-enable',8,900,session.role);
+  if(b.savedRecoveryCodes!==true||!passwordOK(b.password,await currentStaffPassword(db,session.role)))fail(403,'Current password and recovery-code confirmation required');
+  await db.queueTransaction(async tx=>{
+   const active=await tx.get('audit',mfaRecordId(session.role)),pending=await tx.get('audit',mfaPendingId(session.role));
+   if(active?.enabled||!mfaVersionMatches(session,active))fail(409,'Security settings changed. Sign in again.');
+   if(!pending||pending.state!=='pending'||pending.sessionId!==session.id||pending.enrollmentId!==b.enrollmentId||!(Date.parse(pending.expiresAt)>Date.now()))fail(403,'Enrollment expired. Start again.');
+   const counter=matchTotp(unseal(pending.secretEncrypted).secret,b.code,-1);
+   if(counter===null)fail(403,'Invalid authenticator code. Try a fresh code.');
+   const record={id:mfaRecordId(session.role),action:'staff_mfa_config_v1',role:session.role,version:pending.version,enabled:true,secretEncrypted:pending.secretEncrypted,recoveryHashes:pending.recoveryHashes,lastCounter:counter,createdAt:now()};
+   if(active)await tx.update('audit',record.id,record);else await tx.insert('audit',record);
+   if(!await tx.update('sessions',session.id,{mfaVersion:record.version}))fail(401,'Session expired');
+   await tx.update('audit',pending.id,{state:'completed',secretEncrypted:'',recoveryHashes:[],enrollmentId:'',sessionId:''});
+   await audit(tx,session.role,'staff_mfa_enabled','staff');
+  });
+  try{await sendVerifiedStaffAlert(db,session.role,'Clinic account security updated','Two-factor authentication was enabled for your clinic account. If you did not make this change, contact the clinic owner immediately.','mfa-enable-'+id())}catch{}
+  return reply({enabled:true});
+ }
+ if(action==='staff-mfa-disable'&&method==='POST'){
+  const session=await staff(req,db,['admin','doctor']);
+  await rate(db,req,'staff-mfa-disable',5,900,session.role);
+  if(b.confirm!==true||!passwordOK(b.password,await currentStaffPassword(db,session.role)))fail(403,'Current password and confirmation required');
+  await db.queueTransaction(async tx=>{
+   const active=await tx.get('audit',mfaRecordId(session.role));
+   if(!active?.enabled||!mfaVersionMatches(session,active))fail(409,'Security settings changed. Sign in again.');
+   if(!mfaProof(active,b.code))fail(403,'Current authenticator or recovery code required');
+   const version=randomBytes(16).toString('hex');
+   await tx.update('audit',active.id,{enabled:false,version,secretEncrypted:'',recoveryHashes:[],lastCounter:-1});
+   if(!await tx.update('sessions',session.id,{mfaVersion:version}))fail(401,'Session expired');
+   await audit(tx,session.role,'staff_mfa_disabled','staff');
+  });
+  try{await sendVerifiedStaffAlert(db,session.role,'Clinic account security updated','Two-factor authentication was disabled for your clinic account. If you did not make this change, contact the clinic owner immediately.','mfa-disable-'+id())}catch{}
+  return reply({enabled:false});
+ }
  if(action==='staff-invitation-activate'&&method==='POST'){
   await rate(db,req,'staff-invite',8,900);
   const role=b.role,to=requireStaffPhone(role,b.phone);
   if(!invitationAllowed(role,b.invitation))fail(401,'Invalid or expired invitation. Contact the clinic owner.');
+  if(await db.get('audit',mfaRecordId(role)))fail(409,'This account has existing security settings. Sign in or contact the clinic owner.');
   await rate(db,req,'staff-invite-account',5,900,role);
   key();
   if(!db.activateStaffInvitation)fail(503,'Staff invitation setup unavailable');
   if(typeof b.password!=='string'||b.password.length<8||b.password.length>128||b.password!==b.confirmPassword||b.password.includes(to.slice(-10))||b.password.toLowerCase().includes('password'))fail(400,'Choose and confirm a unique password of at least 8 characters');
   const salt=randomBytes(16).toString('hex'),encoded=salt+':'+scryptSync(b.password,salt,64).toString('hex');
   const token=randomBytes(32).toString('hex');
-  const session={id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)};
+  const session={id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),passwordBinding:staffPasswordBinding(role,encoded),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)};
   const ok=await db.activateStaffInvitation({role,passwordHash:encoded,inviteHash:hash(b.invitation),session,auditEvent:{id:id(),role,action:'staff_invitation_activated',target:'staff',createdAt:now()}});
   if(!ok)fail(409,'Invitation already used or account already exists. Sign in or contact the clinic owner.');
   return reply({role},201,{'Set-Cookie':cookie(req,token,28800)});
@@ -526,12 +647,21 @@ export async function handle(req,action){try{
   const role=['admin','doctor'].find(r=>allowedStaffPhone(r)===to);
   if(!role||(b.role!==undefined&&b.role!==role))fail(401,'Invalid login');
   await rate(db,req,'login-account',12,900,role);
-  const stored=db.staffPassword?await db.staffPassword(role):null;
-  // Synthetic local regression accounts only; hosted environments require an activated database account.
-  const local=(!process.env.VERCEL&&process.env.NODE_ENV!=='production'&&!process.env.DATABASE_URL&&!process.env.MONGODB_URI)?process.env[role==='admin'?'CLINIC_ADMIN_PASSWORD_HASH':'CLINIC_DOCTOR_PASSWORD_HASH']:null;
-  if(!passwordOK(b.password,stored||local))fail(401,'Invalid login');key();
-  const token=randomBytes(32).toString('hex');await db.insert('sessions',{id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});
-  await audit(db,role,'login','staff');return reply({role},200,{'Set-Cookie':cookie(req,token,28800)});
+  const currentPasswordHash=await currentStaffPassword(db,role);if(!passwordOK(b.password,currentPasswordHash))fail(401,'Invalid login');key();
+  const token=randomBytes(32).toString('hex');
+  const result=await db.queueTransaction(async tx=>{
+   const active=await tx.get('audit',mfaRecordId(role));
+   if(active?.enabled){
+    if(!b.code)return {required:true};
+    const proof=mfaProof(active,b.code);if(!proof)fail(401,'Invalid or already-used security code');
+    await tx.update('audit',active.id,proof,{version:active.version});
+   }
+   await tx.insert('sessions',{id:hash(token),role,phoneBinding:staffPhoneBinding(role,to),passwordBinding:staffPasswordBinding(role,currentPasswordHash),mfaVersion:active?.version||'',createdAt:now(),expiresAt:new Date(Date.now()+8*3600e3)});
+   await audit(tx,role,'login','staff');
+   return {required:false};
+  });
+  if(result.required)return reply({mfaRequired:true});
+  return reply({role},200,{'Set-Cookie':cookie(req,token,28800)});
  }
  if(action==='logout'&&method==='POST'){const s=await staff(req,db,['admin','doctor']);await db.remove('sessions',s.id);return reply({ok:true},200,{'Set-Cookie':cookie(req,'',0)})}
  if(action==='session'&&method==='GET'){const s=await staff(req,db,['admin','doctor']);return reply({role:s.role})}
@@ -967,7 +1097,7 @@ export async function handle(req,action){try{
    if(b.expectedStatus!==undefined&&b.expectedStatus!==row.status)fail(409,'Appointment changed, refresh first');
    if(b.expectedUpdatedAt!==undefined&&b.expectedUpdatedAt!==(row.updatedAt||''))fail(409,'Appointment changed, refresh first');
    const changedAt=now(),status=decision==='postponed'?'approved':decision;
-   let changes={status,appointmentDecision:decision,updatedAt:changedAt,...(row.patientChangeRequest?.state==='pending'?{patientChangeRequest:{...row.patientChangeRequest,state:'reviewed'}}:{})};
+   let changes={status,appointmentDecision:decision,updatedAt:changedAt,videoJoinEncrypted:'',videoJoinBinding:'',...(row.patientChangeRequest?.state==='pending'?{patientChangeRequest:{...row.patientChangeRequest,state:'reviewed'}}:{})};
    if(status==='approved'){
     if(decision==='approved'&&row.status==='pending'){
      const [first]=await tx.list('appointments',{status:'pending'},1);
