@@ -1,3 +1,5 @@
+import {clinicMethods} from './clinic-observability.mjs';
+import {ClinicBodyError,requestMediaType,readClinicBody} from './clinic-http.mjs';
 import {isClinicAppointmentTime,isFutureClinicAppointmentTime,CLINIC_HOURS_TEXT} from './clinic-hours.mjs';
 import {maintenanceCutoff,maintenanceCutoffValid} from './clinic-database-maintenance.mjs';
 import {storageCapacity,capacityReadGuard} from './clinic-storage-capacity.mjs';
@@ -159,14 +161,11 @@ function paymentToken(appointmentId){return createHmac('sha256',key()).update('j
 function validPaymentToken(appointmentId,token){return typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)&&timingSafeEqual(Buffer.from(token,'hex'),Buffer.from(paymentToken(appointmentId),'hex'))}
 function paymentReference(value){const ref=text(value,64,true).replace(/[\s-]/g,'').toUpperCase();if(!/^[A-Z0-9]{6,40}$/.test(ref))fail(400,'Enter a valid payment transaction reference');return ref}
 async function body(req){
- const max=24000,declared=req.headers.get('content-length');
- if(declared&&(!/^\d+$/.test(declared)||Number(declared)>max))fail(413,'Request too large');
- if(!req.body)fail(400,'JSON required');
- const reader=req.body.getReader(),chunks=[];let length=0;
  try{
-  for(;;){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel().catch(()=>{});fail(413,'Request too large')}chunks.push(value)}
- }finally{reader.releaseLock()}
- try{const raw=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,length));const d=JSON.parse(raw);if(!d||typeof d!=='object'||Array.isArray(d))throw Error();return d}catch{fail(400,'Invalid JSON')}
+  const d=JSON.parse(await readClinicBody(req,24000));
+  if(!d||typeof d!=='object'||Array.isArray(d))throw Error();
+  return d;
+ }catch(e){if(e instanceof ClinicBodyError&&e.status===413)fail(413,'Request too large');fail(400,'Invalid JSON')}
 }
 // Trust exact configured and Vercel-provided origins, never arbitrary request headers.
 export function clinicOriginAllowed(req,env=process.env){
@@ -293,9 +292,12 @@ export async function runOverflowReconciliation(){
  return {status:'checked',...result};
 }
 export async function handle(req,action){try{
- const method=req.method;if(!['GET','POST','PATCH'].includes(method))fail(405,'Method not allowed');
- if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON required')}
- const db=await store();let b=method==='GET'?{}:await body(req);
+ const method=req.method,allowed=clinicMethods(action);
+ if(!allowed.length)return reply({error:'Not found'},404);
+ if(!allowed.includes(method))return reply({error:'Method not allowed'},405,{'Allow':allowed.join(', ')});
+ if(method!=='GET'){if(!clinicOriginAllowed(req))fail(403,'Invalid request origin');if(requestMediaType(req)!=='application/json')fail(415,'JSON required')}
+ // Malformed or oversized inputs must not open the database connection.
+ let b=method==='GET'?{}:await body(req);const db=await store();
  let offlineToken='',offlineFingerprint='';
  if(action==='storage-overflow-public-status'&&method==='GET'){
   const policy=await readOverflowPolicy(db);return reply({available:policy.enabled===true&&await clinicLiveIntakeReady(db)});
@@ -442,7 +444,7 @@ export async function handle(req,action){try{
   let connection;try{connection=await db.driveConnection()}catch{return reply({status:'unavailable',checkedAt})}
   if(!connection)return reply({status:'not_connected',checkedAt});
   const verifiedAt=new Date(connection.verified_at).toISOString();
-  try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
+  try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState,capacityBytes:metrics.capacityBytes,usedBytes:metrics.usedBytes,availableBytes:metrics.availableBytes}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
   catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply(signalOnly?{status:'unavailable',checkedAt,capacityState:'unknown'}:{status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
  }
  // The only production entry into the provider adapters is this explicit
@@ -1023,6 +1025,6 @@ export async function handle(req,action){try{
  }
  if(action==='chat'&&method==='POST'){await rate(db,req,'chat',20,300);return reply(await answerClinicWithAI(text(b.message,1000,true),b.consent===true))}
  fail(404,'Unknown endpoint');
- }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status);console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}
+ }catch(e){if(e instanceof HttpError)return reply({error:e.message},e.status,e.status===429?{'Retry-After':'60'}:{});console.error('Clinic API failure',e?.code||e?.name||'unknown');return reply({error:'Clinic service unavailable. Please contact the clinic or try again.'},503)}}
 
 
