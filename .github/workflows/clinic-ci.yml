@@ -23,7 +23,7 @@ jobs:
       - name: Safepay sandbox adapter tests (mocked provider)
         run: node --test scripts/clinic-safepay-sandbox-test.mjs scripts/clinic-jazzcash-signature-test.mjs scripts/clinic-jazzcash-inquiry-test.mjs scripts/clinic-gateway-order-test.mjs scripts/clinic-jazzcash-purchase-test.mjs scripts/clinic-easypaisa-staging-test.mjs
       - name: Storage, security, recovery and observability regression tests
-        run: node --test scripts/clinic-regression-audit-test.mjs scripts/clinic-database-maintenance-auth-test.mjs scripts/clinic-database-maintenance-test.mjs scripts/clinic-medical-archive-test.mjs scripts/clinic-medical-archive-flow-test.mjs scripts/clinic-overflow-provider-test.mjs scripts/clinic-resilient-booking-test.mjs scripts/clinic-secondary-cleanup-test.mjs scripts/clinic-storage-capacity-auth-test.mjs scripts/clinic-storage-resilience-test.mjs scripts/clinic-observability-test.mjs scripts/clinic-patient-portal-test.mjs
+        run: node --test scripts/clinic-regression-audit-test.mjs scripts/clinic-database-maintenance-auth-test.mjs scripts/clinic-database-maintenance-test.mjs scripts/clinic-medical-archive-test.mjs scripts/clinic-medical-archive-flow-test.mjs scripts/clinic-overflow-provider-test.mjs scripts/clinic-resilient-booking-test.mjs scripts/clinic-secondary-cleanup-test.mjs scripts/clinic-storage-capacity-auth-test.mjs scripts/clinic-storage-resilience-test.mjs scripts/clinic-observability-test.mjs scripts/clinic-patient-portal-test.mjs scripts/clinic-mfa-test.mjs scripts/clinic-appointment-experience-test.mjs
       - name: Verify production compilation
         run: npm run build
 
