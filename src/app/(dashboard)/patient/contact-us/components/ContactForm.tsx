@@ -37,8 +37,7 @@ const ContactForm = () => {
 
   const priorities = [
     { value: 'general', label: 'General', color: 'blue', desc: 'Non-urgent inquiry' },
-    { value: 'urgent', label: 'Urgent', color: 'yellow', desc: 'Needs quick response' },
-    { value: 'emergency', label: 'Emergency', color: 'red', desc: 'Immediate attention required' }
+    { value: 'urgent', label: 'Time-sensitive enquiry', color: 'red', desc: 'Not for emergencies' }
   ];
 
   const handleInputChange = (
@@ -262,20 +261,20 @@ const ContactForm = () => {
         </div>
 
         {/* Emergency Notice */}
-        {formData.priority === 'emergency' && (
+        {formData.priority === 'urgent' && (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="flex items-start space-x-3">
               <ExclamationTriangleIcon className="w-6 h-6 text-red-600 flex-shrink-0 mt-0.5" />
               <div>
                 <h4 className="text-red-800 font-semibold mb-1">
-                  Medical Emergency
+                  Medical emergencies
                 </h4>
                 <p className="text-red-700 text-sm">
-                  For immediate medical emergencies, please Contact Us directly at{' '}
-                  <a href="tel:03356372826" className="font-semibold underline">
-                    0335 6372826
+                  For immediate medical emergencies, call Rescue{' '}
+                  <a href="tel:1122" className="font-semibold underline">
+                    1122
                   </a>{' '}
-                  or visit the nearest emergency room.
+                  or visit the nearest emergency department. Do not wait for a clinic response.
                 </p>
               </div>
             </div>

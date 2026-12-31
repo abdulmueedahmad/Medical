@@ -176,8 +176,8 @@ const BookingHero = () => {
                         <CheckCircleIcon className="w-5 h-5 text-white" />
                       </div>
                       <div>
-                        <p className="font-semibold text-gray-900">Emergency Care</p>
-                        <p className="text-sm text-gray-600">Available 24/7</p>
+                        <p className="font-semibold text-gray-900">Emergency? Call 1122</p>
+                        <p className="text-sm text-gray-600">Not an emergency facility</p>
                       </div>
                     </div>
                   </div> */}
@@ -208,4 +208,3 @@ const BookingHero = () => {
 };
 
 export default BookingHero;
-

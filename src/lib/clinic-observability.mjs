@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 // Operation labels are static source-code names, never request URLs, IDs, or query parameters.
 // Explicit API contract, shared by dispatch validation and sanitized logging.
 const readActions = new Set([
- 'appointments','database-maintenance','database-storage','gateway-live-config','gateway-payment-review',
+ 'appointments','appointment-availability','patient-portal-releases','database-maintenance','database-storage','gateway-live-config','gateway-payment-review',
  'gateway-preview-config','gateway-setup-status','google-drive-monitoring','history','medical-archive-list',
  'medical-archive-policy','offline-booking-key','offline-devices','patient-record-directory','patients',
  'payment-config','payment-emergency-stop','payment-notifications','review-moderation','reviews',
@@ -11,7 +11,7 @@ const readActions = new Set([
  'storage-drive-signal','storage-overflow-policy','storage-overflow-public-status','visit-record-directory'
 ]);
 const writeActions = new Set([
- 'appointment-archive','approve','book','book-resilient','chat','complete','database-maintenance',
+ 'appointment-archive','appointment-status','appointment-change-request','appointment-change-review','patient-portal-release','patient-portal-revoke','patient-portal-view','approve','book','book-resilient','chat','complete','database-maintenance',
  'gateway-jazzcash-sandbox-checkout','gateway-jazzcash-sandbox-inquiry','gateway-live-config','gateway-preview-config',
  'gateway-sandbox-test','history','link','login','logout','medical-archive-move','medical-archive-policy',
  'medical-archive-prepare','medical-archive-restore','medical-archive-view','offline-book','offline-history-sync',

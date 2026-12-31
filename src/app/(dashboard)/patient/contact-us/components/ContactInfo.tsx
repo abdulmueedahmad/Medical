@@ -16,7 +16,7 @@ const ContactInfo = () => {
       icon: PhoneIcon,
       title: "Phone Number",
       primary: "0335 6372826",
-      secondary: "24/7 Emergency Line",
+      secondary: "Clinic enquiries",
       action: "https://wa.me/923356372826",
       color: "blue",
       isExternal: true
@@ -42,8 +42,8 @@ const ContactInfo = () => {
     {
       icon: ClockIcon,
       title: "Working Hours",
-      primary: "24/7 Available",
-      secondary: "Always here for you",
+      primary: "Mon–Sat",
+      secondary: "Sunday closed",
       action: null,
       color: "orange",
       isExternal: false
@@ -54,7 +54,7 @@ const ContactInfo = () => {
     { day: "Monday - Friday", hours: "4:00 PM - 8:00 PM", type: "regular" },
     { day: "Saturday", hours: "4:00 PM - 6:00 PM", type: "regular" },
     { day: "Sunday", hours: "Closed", type: "regular" },
-    { day: "Emergency Services", hours: "24/7 Available", type: "emergency" }
+    { day: "Medical emergencies", hours: "Call Rescue 1122", type: "emergency" }
   ];
 
   const services = [
@@ -70,8 +70,8 @@ const ContactInfo = () => {
     },
     {
       icon: ShieldCheckIcon,
-      title: "Emergency Care",
-      description: "Immediate medical response for urgent situations"
+      title: "Emergency guidance",
+      description: "Not an emergency facility — call Rescue 1122"
     },
     {
       icon: BuildingOfficeIcon,
@@ -192,14 +192,14 @@ const ContactInfo = () => {
       <div className="bg-gradient-to-r from-green-600 to-blue-600 rounded-2xl p-6 text-white">
         <h3 className="text-xl font-bold mb-4">Need Immediate Help?</h3>
         <p className="text-green-100 mb-6">
-          For medical emergencies or urgent care needs, don't hesitate to contact us immediately.
+          For a medical emergency, call Rescue 1122 or visit the nearest emergency department. Do not wait for an appointment.
         </p>
         <div className="flex flex-col sm:flex-row gap-3">
           <a
-            href="tel:03356372826"
+            href="tel:1122"
             className="bg-white/20 hover:bg-white/30 text-white font-semibold py-3 px-6 rounded-xl transition-colors text-center backdrop-blur-sm border border-white/20"
           >
-            Call Emergency Line
+            Call Rescue 1122
           </a>
           <a
             href="/patient/book-appointment"

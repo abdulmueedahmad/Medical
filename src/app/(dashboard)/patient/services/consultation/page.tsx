@@ -11,26 +11,26 @@ import { surgeries } from '@/lib/clinic-surgeries.mjs';
 
 const MedicalConsultationPage = () => {
   const handleBookConsultation = () => {
-    window.location.assign('/patient/book-appointment#appointment-form');
+    window.location.assign('/patient/book-appointment?service=Video%20Consultation#appointment-form');
   };
   const consultationTypes = [
     {
-      title: "HD Video Consultations",
-      description: "Face-to-face consultations via secure video calls",
+      title: "Video consultations by arrangement",
+      description: "Arrange a video consultation directly with the clinic",
       icon: VideoCameraIcon,
-      features: ["High-definition video quality", "Screen sharing capability", "Secure encrypted connection", "Recording available upon request"]
+      features: ["Prior arrangement", "Clinic confirms the consultation time", "Ask the clinic how to connect"]
     },
     {
       title: "Phone Consultations",
-      description: "Traditional voice consultations for routine follow-ups",
+      description: "Ask the clinic about phone follow-up arrangements",
       icon: PhoneIcon,
-      features: ["Available Mon–Fri: 4–8 PM; Sat: 4–6 PM", "No internet required", "Quick and convenient", "Immediate medical advice"]
+      features: ["Available Mon–Fri: 4–8 PM; Sat: 4–6 PM", "No internet required", "Quick and convenient", "Subject to doctor availability"]
     },
     {
       title: "Digital Health Records",
-      description: "Access and manage your health records digitally",
+      description: "View only information released by the doctor",
       icon: DocumentTextIcon,
-      features: ["Secure cloud storage", "Easy access anytime", "Share with specialists", "Track health progress"]
+      features: ["Doctor verifies your identity", "Private access code", "Limited approved information", "Expires after seven days"]
     }
   ];
 
@@ -45,7 +45,7 @@ const MedicalConsultationPage = () => {
     {
       step: "2", 
       title: "Receive Link",
-      description: "Get secure video call link via SMS/Email"
+      description: "The clinic confirms the time and explains how to join"
     },
     {
       step: "3",
@@ -55,7 +55,7 @@ const MedicalConsultationPage = () => {
     {
       step: "4",
       title: "Get Prescription",
-      description: "Receive digital prescription and follow-up plan"
+      description: "Discuss treatment and follow-up with the doctor"
     }
   ];
 
@@ -81,7 +81,7 @@ const MedicalConsultationPage = () => {
               </div>
               <p className="text-lg text-gray-600 mb-8 leading-relaxed">
                 Connect with our qualified healthcare professionals for your comfort. 
-                Get expert medical advice through secure video calls and phone consultations available Mon–Fri: 4–8 PM; Sat: 4–6 PM.
+                Video consultations are available only by prior arrangement. Routine clinic hours: Mon–Fri 4–8 PM; Sat 4–6 PM; Sunday closed.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <button 
@@ -89,7 +89,7 @@ const MedicalConsultationPage = () => {
                   className="bg-blue-600 hover:bg-blue-700 text-white font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center"
                 >
                   <VideoCameraIcon className="w-5 h-5 mr-2" />
-                  Book Video Consultation
+                  Request video consultation
                 </button>
                 {/* <button className="bg-white border-2 border-blue-600 text-blue-600 hover:bg-blue-50 font-semibold py-4 px-8 rounded-xl transition-colors flex items-center justify-center">
                   <PhoneIcon className="w-5 h-5 mr-2" />
@@ -228,7 +228,7 @@ const MedicalConsultationPage = () => {
               onClick={handleBookConsultation}
               className="bg-white text-blue-600 font-semibold py-4 px-8 rounded-xl hover:bg-gray-100 transition-colors"
             >
-              Book Video Consultation
+              Request video consultation
             </button>
             {/* <button 
               onClick={handleBookConsultation}
@@ -244,4 +244,3 @@ const MedicalConsultationPage = () => {
 };
 
 export default MedicalConsultationPage;
-

@@ -245,12 +245,12 @@ const Services = () => {
         "Chronic Disease Management - Ongoing care for long-term conditions"
       ],
       solutions: [
-        "Secure HD video consultations with certified doctors",
-        "Digital prescription services and medication delivery",
-        "Electronic health record access and sharing",
-        "Real-time symptom assessment and diagnosis",
-        "24/7 telemedicine support and emergency consultations",
-        "Integration with wearable devices for health monitoring"
+        "Video consultation by arrangement with Dr Sharif",
+        "Doctor-approved treatment and follow-up advice",
+        "Private doctor-approved visit summaries",
+        "Individual assessment by the doctor",
+        "Video consultations by prior arrangement",
+        "Follow-up instructions from the doctor"
       ]
     },
     {
@@ -262,19 +262,19 @@ const Services = () => {
       buttonColor: "bg-emerald-500 hover:bg-emerald-600",
       emoji: "logo",
       issues: [
-        "Comprehensive Health Checkups - Full body examinations and screenings",
-        "Diagnostic Procedures - Advanced testing and imaging services",
-        "Preventive Care - Vaccinations and health maintenance",
+        "ENT checkups - Ear, nose and throat assessment",
+        "Diagnostic assessment and referrals as appropriate",
+        "ENT follow-up and preventive advice",
         "Specialist Consultations - Expert medical opinions and treatments",
-        "Emergency Care - Urgent medical attention and first aid"
+        "Routine ENT care during clinic hours"
       ],
       solutions: [
-        "State-of-the-art medical facility with modern equipment",
-        "Experienced healthcare professionals and specialists",
-        "Complete diagnostic services including lab tests and imaging",
-        "Same-day appointments and walk-in consultations",
+        "In-person ENT consultation",
+        "Consultation with Dr Sharif Shahid",
+        "Testing referrals if needed",
+        "Appointments subject to clinic confirmation",
         "Comprehensive treatment plans and follow-up care",
-        "Insurance processing and flexible payment options"
+        "Confirm fees and payment options with clinic"
       ]
     }
   ];

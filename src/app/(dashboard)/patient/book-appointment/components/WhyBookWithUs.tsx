@@ -21,13 +21,13 @@ const WhyBookWithUs = () => {
     {
       icon: ShieldCheckIcon,
       title: "Qualified Professionals",
-      description: "All our healthcare providers are licensed, certified, and experienced in their respective fields.",
+      description: "ENT consultations with Dr Sharif Shahid.",
       color: "blue"
     },
     {
       icon: ClockIcon,
       title: "Flexible Scheduling",
-      description: "Book appointments at your convenience with same-day availability and 24/7 emergency services.",
+      description: "Request an appointment online; clinic staff confirm the time during clinic hours.",
       color: "green"
     },
     {
@@ -44,14 +44,14 @@ const WhyBookWithUs = () => {
     },
     {
       icon: PhoneIcon,
-      title: "24/7 Support",
-      description: "Round-the-clock customer support and emergency assistance whenever you need it.",
+      title: "Clinic support",
+      description: "Contact the clinic during opening hours. For emergencies, call Rescue 1122.",
       color: "yellow"
     },
     {
       icon: CheckBadgeIcon,
       title: "Quality Assurance",
-      description: "Rigorous quality standards and regular monitoring ensure the best possible care for our patients.",
+      description: "The doctor discusses suitable care and follow-up with each patient.",
       color: "indigo"
     }
   ];
@@ -63,18 +63,18 @@ const WhyBookWithUs = () => {
       icon: UserGroupIcon
     },
     {
-      number: "99.99%",
-      label: "Satisfaction Rate",
+      number: "Online",
+      label: "Booking requests",
       icon: StarIcon
     },
     {
-      number: "24/7",
-      label: "Availability",
+      number: "Mon–Sat",
+      label: "Clinic days",
       icon: ClockIcon
     },
     {
-      number: "16",
-      label: "Years Experience",
+      number: "ENT",
+      label: "Consultations",
       icon: ShieldCheckIcon
     }
   ];

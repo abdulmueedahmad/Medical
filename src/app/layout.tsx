@@ -39,13 +39,15 @@ export default function RootLayout({
       >
         <Script id="clinic-install-capture" strategy="beforeInteractive">{`window.addEventListener('beforeinstallprompt',function(e){if(typeof e.prompt==='function'){e.preventDefault();window.__clinicInstallEvent=e;}});window.addEventListener('appinstalled',function(){window.__clinicInstallEvent=null;});`}</Script>
         {/* Third-party analytics disabled on the clinic site until a privacy-reviewed consent mechanism exists. */}
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-white focus:p-3 focus:text-teal-900">Skip to main content</a>
         <Header />
         <ClinicInstall />
-        <main className="min-h-screen">
+        <main id="main-content" className="min-h-screen">
           {children}
         </main>
         <Footer />
         <nav aria-label="Website policies" className="flex flex-wrap justify-center gap-5 bg-white px-4 py-4 text-sm text-gray-800">
+          <a href="/patient-portal" className="underline">Patient portal</a>
           <a href="/privacy-policy" className="underline">Privacy Policy</a>
           <a href="/terms-of-service" className="underline">Terms of Service</a>
         </nav>
