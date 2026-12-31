@@ -26,7 +26,7 @@ async function request(action,method='GET',payload,cookie='',origin='http://loca
 async function login(role){const r=await request('login','POST',{role,phone:process.env[`CLINIC_${role.toUpperCase()}_LOGIN_PHONE`],password:role+'-test-pass'});assert.equal(r.status,200);return r.cookie;}
 
 
-test('Admin sees quota state only; doctor keeps details and disk-full maintenance remains authenticated',async()=>{
+test('Admin sees read-only aggregate quota; doctor keeps account identity and controls and disk-full maintenance remains authenticated',async()=>{
  const originalFetch=globalThis.fetch;
  try{
   const admin=await login('admin'),doctor=await login('doctor');
@@ -79,7 +79,7 @@ test('Admin sees quota state only; doctor keeps details and disk-full maintenanc
   assert.equal((await request('storage-recovery-test','POST',consent,doctor)).status,503);
 
   const signal=await request('storage-drive-signal','GET',undefined,admin);
-  assert.equal(signal.body.capacityState,'full');assert.deepEqual(Object.keys(signal.body).sort(),['capacityState','checkedAt','status']);
+  assert.equal(signal.status,200);assert.equal(signal.body.capacityState,'full');assert.deepEqual(Object.keys(signal.body).sort(),['availableBytes','capacityBytes','capacityState','checkedAt','status','usedBytes']);assert.equal(signal.body.capacityBytes,1000);assert.equal(signal.body.usedBytes,1000);assert.equal(signal.body.availableBytes,0);assert.doesNotMatch(JSON.stringify(signal.body),/fixture@example|synthetic-refresh|synthetic-folder|driveUsedBytes/);
   const detailed=await request('google-drive-monitoring','GET',undefined,doctor);
   assert.equal(detailed.body.capacityState,'full');assert.equal(detailed.body.accountEmail,email);assert.equal(detailed.body.capacityBytes,1000);
   const originalInsert=db.insert;db.insert=async(kind,...args)=>{if(kind==='rate')throw Object.assign(Error('disk full'),{code:'53100'});return originalInsert(kind,...args)};

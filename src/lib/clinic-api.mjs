@@ -444,7 +444,7 @@ export async function handle(req,action){try{
   let connection;try{connection=await db.driveConnection()}catch{return reply({status:'unavailable',checkedAt})}
   if(!connection)return reply({status:'not_connected',checkedAt});
   const verifiedAt=new Date(connection.verified_at).toISOString();
-  try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
+  try{const metrics=await driveMonitoring(driveConfig(),connection);const capacityState=storageCapacity(metrics.usedBytes,metrics.capacityBytes).state;return reply(signalOnly?{status:'connected',checkedAt,capacityState,capacityBytes:metrics.capacityBytes,usedBytes:metrics.usedBytes,availableBytes:metrics.availableBytes}:{status:'connected',checkedAt,verifiedAt,...metrics,capacityState,backupsEnabled:false})}
   catch(e){const reason=['account_verification_required','account_mismatch','invalid_client','invalid_grant','access_denied','unauthorized_client','invalid_scope'].includes(e?.safeReason)?e.safeReason:'connection_check_failed';return reply(signalOnly?{status:'unavailable',checkedAt,capacityState:'unknown'}:{status:'unavailable',checkedAt,verifiedAt,reason,backupsEnabled:false})}
  }
  // The only production entry into the provider adapters is this explicit
