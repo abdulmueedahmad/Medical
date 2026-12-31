@@ -3,6 +3,55 @@
 import {useEffect,useRef,useState} from 'react';
 import {NEW_YEAR_DISMISS_KEY,visibleNewYearGreeting} from '@/lib/clinic-new-year.mjs';
 import {ISLAMIC_DISMISS_PREFIX,islamicGreeting,sanitizeMonthStarts} from '@/lib/clinic-islamic-greeting.mjs';
+import {NATIONAL_DISMISS_PREFIX,nationalGreeting} from '@/lib/clinic-national-greeting.mjs';
+
+type NationalGreeting=NonNullable<ReturnType<typeof nationalGreeting>>;
+
+function ClinicNationalGreeting(){
+ const [greeting,setGreeting]=useState<NationalGreeting|null>(null);
+ const dismissed=useRef(new Set<string>());
+ useEffect(()=>{
+  let timer:number;
+  const refresh=()=>{
+   const current=nationalGreeting(new Date());
+   if(!current){setGreeting(null);return;}
+   let hidden=dismissed.current.has(current.key);
+   try{hidden=hidden||window.localStorage.getItem(NATIONAL_DISMISS_PREFIX+current.key)==='1'}catch{/* optional browser storage */}
+   setGreeting(hidden?null:current);
+  };
+  const tick=()=>{refresh();timer=window.setTimeout(tick,60000-Date.now()%60000);};
+  tick();
+  document.addEventListener('visibilitychange',refresh);
+  window.addEventListener('pageshow',refresh);
+  window.addEventListener('storage',refresh);
+  return ()=>{
+   window.clearTimeout(timer);
+   document.removeEventListener('visibilitychange',refresh);
+   window.removeEventListener('pageshow',refresh);
+   window.removeEventListener('storage',refresh);
+  };
+ },[]);
+ if(!greeting)return null;
+ const dismiss=()=>{
+  dismissed.current.add(greeting.key);
+  try{window.localStorage.setItem(NATIONAL_DISMISS_PREFIX+greeting.key,'1')}catch{/* dismiss for this visit */}
+  setGreeting(null);
+ };
+ return (
+  <aside aria-label={greeting.title} className="border-b border-[#c8aa71] bg-[#103a3b] text-white">
+   <div className="mx-auto flex max-w-6xl items-start gap-3 px-4 py-4 sm:items-center sm:gap-5 sm:px-6">
+    <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#d3b779] bg-white/10 text-2xl text-[#f4dba2] sm:size-14 sm:text-3xl">🇵🇰</span>
+    <div className="min-w-0 flex-1" role="status">
+     <p className="text-lg font-bold leading-tight text-[#ffe1a1] sm:text-2xl">{greeting.title}</p>
+     <p className="mt-1 text-sm leading-relaxed text-white sm:text-base">{greeting.message}</p>
+     <p lang="ur" dir="rtl" className="mt-1 text-start text-sm leading-relaxed text-[#e3f4ee]">{greeting.urdu}</p>
+    </div>
+    <button type="button" onClick={dismiss} aria-label={'Dismiss '+greeting.title} className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/50 text-2xl leading-none text-white transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">×</button>
+   </div>
+  </aside>
+ );
+}
+
 
 type IslamicGreeting=NonNullable<ReturnType<typeof islamicGreeting>>;
 
@@ -117,5 +166,5 @@ function NewYearGreeting(){
 }
 
 export default function ClinicNewYearGreeting(){
- return <><NewYearGreeting /><ClinicIslamicGreeting /></>;
+ return <><NewYearGreeting /><ClinicIslamicGreeting /><ClinicNationalGreeting /></>;
 }
