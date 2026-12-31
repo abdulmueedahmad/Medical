@@ -108,3 +108,51 @@ test('New Year greeting lasts seven days annually, observes Pakistan midnight bo
  assert.equal(visibleNewYearGreeting(new Date('2028-01-06T12:00:00Z'),'2028'),null);
  assert.equal(visibleNewYearGreeting(new Date('2028-01-07T19:00:00Z'),null),null);
 });
+
+test('Islamic greetings require sourced Pakistan moon sightings; no forecast or unconfirmed month activates',async()=>{
+ const {islamicGreeting,confirmedFeedStarts,confirmedRegistryStarts,sanitizeMonthStarts}=await import('../src/lib/clinic-islamic-greeting.mjs');
+ const now=new Date('2027-02-08T12:00:00+05:00');
+ assert.equal(islamicGreeting(now),null);
+ assert.equal(islamicGreeting(now,confirmedFeedStarts({months:{'1448-09-01':{date:'2027-02-08',sources:[]}}},now)),null);
+ assert.equal(islamicGreeting(now,confirmedFeedStarts({months:{'1448-09-01':{date:'2027-02-08',sources:['https://www.app.com.pk/fixture']}}},now))?.id,'ramadan');
+ assert.equal(islamicGreeting(now,sanitizeMonthStarts({'1448-09-01':'2027-02-30'},now)),null);
+ const data={success:true,data:{result:{calendar_source:'pakistan_month_start_registry',calendar_status:'confirmed_registry',civil_gregorian_date:'2027-02-08',effective_gregorian_date:'2027-02-08',hijri_year:1448,hijri_month:9,hijri_day:1,month_start_gregorian_date:'2027-02-08'}}};
+ assert.equal(islamicGreeting(now,confirmedRegistryStarts(data,now))?.id,'ramadan');
+ data.data.result.calendar_status='predicted';
+ assert.deepEqual(confirmedRegistryStarts(data,now),{});
+});
+test('Islamic occasions expire after exactly three Pakistan civil dates, with annual recurrence and confirmed night dates',async()=>{
+ const {islamicGreeting}=await import('../src/lib/clinic-islamic-greeting.mjs');
+ const cases=[
+  ['miraj','1448-07-01','2026-12-11','2027-01-05'],
+  ['barat','1448-08-01','2027-01-10','2027-01-23'],
+  ['ramadan','1448-09-01','2027-02-08','2027-02-08'],
+  ['qadr','1448-09-01','2027-02-08','2027-03-05'],
+  ['eid-fitr','1448-10-01','2027-03-10','2027-03-10'],
+  ['eid-adha','1448-12-01','2027-05-08','2027-05-17'],
+  ['islamic-new-year','1449-01-01','2027-06-06','2027-06-06'],
+  ['ashura','1449-01-01','2027-06-06','2027-06-15'],
+  ['milad','1449-03-01','2027-08-04','2027-08-15'],
+  ['ramadan','1449-09-01','2028-01-28','2028-01-28']
+ ];
+ for(const [id,key,date,start] of cases){
+  const t=Date.parse(start+'T00:00:00+05:00'),months={[key]:date};
+  assert.notEqual(islamicGreeting(new Date(t-1),months)?.id,id,id+' before');
+  assert.equal(islamicGreeting(new Date(t),months)?.id,id,id+' start');
+  assert.equal(islamicGreeting(new Date(t+3*86400000-1),months)?.id,id,id+' last instant');
+  assert.notEqual(islamicGreeting(new Date(t+3*86400000),months)?.id,id,id+' expired');
+ }
+ assert.notEqual(islamicGreeting(new Date('2027-02-08T00:00:00+05:00'),{'1448-09-01':'2027-02-08'})?.key,islamicGreeting(new Date('2028-01-28T00:00:00+05:00'),{'1449-09-01':'2028-01-28'})?.key);
+});
+test('calendar service uses fixed anonymous URLs, rejects conflicting confirmations and fails closed on network outage',async()=>{
+ const {fetchConfirmedMonthStarts,MONTH_START_FEED,REGISTRY_FEED,islamicGreeting}=await import('../src/lib/clinic-islamic-greeting.mjs');
+ const now=new Date('2027-02-09T12:00:00+05:00');
+ const fetched=await fetchConfirmedMonthStarts(async(url,options)=>{
+  assert.ok([MONTH_START_FEED,REGISTRY_FEED].includes(url));assert.equal(options.redirect,'error');assert.deepEqual(options.headers,{Accept:'application/json'});
+  if(url===MONTH_START_FEED)return Response.json({months:{'1448-09-01':{date:'2027-02-08',sources:['https://www.app.com.pk/fixture']}}});
+  return Response.json({success:true,data:{result:{calendar_source:'pakistan_month_start_registry',calendar_status:'confirmed_registry',civil_gregorian_date:'2027-02-09',effective_gregorian_date:'2027-02-09',hijri_year:1448,hijri_month:9,hijri_day:1,month_start_gregorian_date:'2027-02-09'}}});
+ },now);
+ assert.equal(islamicGreeting(now,fetched.monthStarts),null);
+ const offline=await fetchConfirmedMonthStarts(async()=>{throw Error('synthetic offline')},now);
+ assert.equal(offline.feedReachable,false);assert.equal(islamicGreeting(now,offline.monthStarts),null);
+});
