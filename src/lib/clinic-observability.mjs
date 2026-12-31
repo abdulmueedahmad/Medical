@@ -1,9 +1,40 @@
 import { randomUUID } from 'node:crypto';
 
 // Operation labels are static source-code names, never request URLs, IDs, or query parameters.
-const knownActions = new Set(["google-drive-monitoring","appointment-archive","appointments","approve","book","chat","complete","database-storage","disable","gateway-jazzcash-sandbox-checkout","gateway-jazzcash-sandbox-inquiry","gateway-live-config","gateway-payment-review","gateway-preview-config","gateway-sandbox-test","gateway-setup-status","history","link","login","logout","offline-book","offline-booking-key","offline-devices","offline-history-sync","offline-register","offline-renew","offline-revoke","patient","patient-edit","patient-record-archive","patient-record-directory","patients","payment-config","payment-emergency-stop","payment-notifications","payment-submit","payment-verify","review-moderation","reviews","session","staff-email-test","staff-invitation-activate","staff-recovery-enroll-finish","staff-recovery-enroll-start","staff-recovery-enrollment-status","staff-recovery-reset","staff-recovery-start","staff-recovery-status","surgery-quote","verify","visit-record-directory"]);
+// Explicit API contract, shared by dispatch validation and sanitized logging.
+const readActions = new Set([
+ 'appointments','database-maintenance','database-storage','gateway-live-config','gateway-payment-review',
+ 'gateway-preview-config','gateway-setup-status','google-drive-monitoring','history','medical-archive-list',
+ 'medical-archive-policy','offline-booking-key','offline-devices','patient-record-directory','patients',
+ 'payment-config','payment-emergency-stop','payment-notifications','review-moderation','reviews',
+ 'secondary-storage-maintenance','session','staff-recovery-enrollment-status','staff-recovery-status',
+ 'storage-drive-signal','storage-overflow-policy','storage-overflow-public-status','visit-record-directory'
+]);
+const writeActions = new Set([
+ 'appointment-archive','approve','book','book-resilient','chat','complete','database-maintenance',
+ 'gateway-jazzcash-sandbox-checkout','gateway-jazzcash-sandbox-inquiry','gateway-live-config','gateway-preview-config',
+ 'gateway-sandbox-test','history','link','login','logout','medical-archive-move','medical-archive-policy',
+ 'medical-archive-prepare','medical-archive-restore','medical-archive-view','offline-book','offline-history-sync',
+ 'offline-register','offline-renew','offline-revoke','patient','patient-edit','patient-record-archive',
+ 'payment-emergency-stop','payment-submit','payment-verify','review-moderation','reviews','secondary-storage-maintenance',
+ 'staff-email-test','staff-invitation-activate','staff-recovery-enroll-finish','staff-recovery-enroll-start',
+ 'staff-recovery-reset','staff-recovery-start','storage-overflow-policy','storage-overflow-reconcile',
+ 'storage-overflow-review','storage-recovery-test','surgery-quote'
+]);
+const infrastructure = new Set(['system-health','clinic-replica-cron','google-drive-setup']);
+export function clinicMethods(action){
+ return [...(readActions.has(action)?['GET']:[]),...(writeActions.has(action)?['POST']:[])];
+}
 export function clinicOperation(action) {
-  return knownActions.has(action) ? action : 'unknown';
+  return clinicMethods(action).length||infrastructure.has(action)?action:'unknown';
+}
+export function clinicCronResponse(replica,overflow){
+ const a=replica.status==='fulfilled'?replica.value:{status:'unavailable'};
+ const b=overflow.status==='fulfilled'?overflow.value:{status:'unavailable'};
+ // Disabled/not configured is intentional. An actual failed job or unavailable
+ // provider is degraded, even if the worker returned a fulfilled promise.
+ const degraded=replica.status==='rejected'||overflow.status==='rejected'||a.status==='unavailable'||b.status==='unavailable'||Number(a.failed||0)>0||Number(b.unavailable||0)>0||b.status==='primary_capacity_critical';
+ return Response.json({...a,overflow:b},{status:degraded?503:200,headers:{'Cache-Control':'no-store'}});
 }
 
 export async function observeClinicRequest(request, operation, handler, log = console.info) {
@@ -18,8 +49,9 @@ export async function observeClinicRequest(request, operation, handler, log = co
   }
   // The clinic handlers return mutable Response objects; preserve cookies, status and body.
   response.headers.set('x-request-id', requestId);
+  response.headers.set('x-correlation-id', requestId);
   const entry = { event: 'clinic_request', requestId,
-    operation: operation === 'system-health' ? 'system-health' : clinicOperation(operation),
+    operation: clinicOperation(operation),
     method, status: response.status, durationMs: Math.round(performance.now() - start) };
   // No error object, body, cookie, patient name, IP, URL or caller-provided ID is logged.
   try { log(JSON.stringify(entry)); } catch { /* Logging must never break clinical requests. */ }
@@ -55,6 +87,7 @@ export function clinicHealthResponse(result) {
   return Response.json({
     status: result.healthy ? 'healthy' : 'unavailable',
     timestamp: new Date(result.checkedAt).toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
     dependencies: { database: result.healthy ? 'up' : 'down' },
   }, { status: result.healthy ? 200 : 503, headers: { 'Cache-Control': 'no-store, max-age=0' } });
 }

@@ -1,3 +1,4 @@
+import {ClinicBodyError,requestMediaType,readClinicBody} from './clinic-http.mjs';
 // Doctor-only setup; disabled unless explicitly enabled. No clinical records are accessed.
 import postgres from 'postgres';
 import {handle} from './clinic-api.mjs';
@@ -57,10 +58,11 @@ export async function googleDriveSetup(req){
    '<p>Automatic medical-data backups are not enabled by account verification alone.</p>');
 
  }
- if(req.method!=='POST'||req.headers.get('origin')!==origin||!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Invalid request','<p>Use the clinic setup page.</p>',403);
+ if(req.method!=='POST'||req.headers.get('origin')!==origin||requestMediaType(req)!=='application/x-www-form-urlencoded')return page('Invalid request','<p>Use the clinic setup page.</p>',403);
  const token=await doctor(req);if(!token)return page('Doctor login required','<p>Sign in again and restart authorization.</p>',401);
- const length=Number(req.headers.get('content-length'));if(!Number.isFinite(length)||length>20000)return page('Invalid request size','',413);
- stage='form-read'; const raw=await req.text();if(raw.length>20000)return page('Invalid request size','',413);const b=new URLSearchParams(raw);stage='configuration';const c=config();
+ stage='form-read';let raw;
+ try{raw=await readClinicBody(req,20000)}catch(e){return page('Invalid request','<p>Restart setup.</p>',e instanceof ClinicBodyError?e.status:400)}
+ const b=new URLSearchParams(raw);stage='configuration';const c=config();
  if(b.get('action')==='disconnect'){
   if(b.get('confirm')!=='yes'||!b.get('revision'))return page('Confirmation required','<p>Return to the Drive settings page and confirm.</p>',400);
   stage='database-disconnect';
